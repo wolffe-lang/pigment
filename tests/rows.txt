@@ -59,3 +59,5 @@ compose.numbers
 compose.skips
 compose.extremes
 shared.image
+text.has_glyph
+text.bold_cut

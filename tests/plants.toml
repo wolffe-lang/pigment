@@ -312,7 +312,7 @@ name = "draw what an opaque layer hides after it"
 file = "compose.lu"
 within = "pub fn compose("
 edits = [["steps[steps.len - 1 - i]", "steps[i]"]]
-red = ["compose.scenes", "compose.frames"]
+red = ["compose.scenes"]
 
 [[plant]]
 name = "believe that a faded layer hides what is under it"

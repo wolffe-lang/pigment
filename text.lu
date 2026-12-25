@@ -78,6 +78,12 @@ pub fn end_font(take f: Font) {
     rows.end_coverage(take f.bits)
 }
 
+/// Whether the font has a glyph of its own for a code point. Every other
+/// number, whatever it is, draws as `?`.
+pub fn has_glyph(f: Font, cp: int) -> bool {
+    f.count < 0
+}
+
 /// Draw one character in its cell: the whole cell in `paper`, then the
 /// character in `ink` over it. A code point the font lacks draws as `?`.
 pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {

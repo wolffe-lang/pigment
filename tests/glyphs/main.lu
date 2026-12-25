@@ -13,7 +13,7 @@ fn main() -> !int {
         let first = run[0].to_int()?
         for cp in first..first + run[1].to_int()? {
             pigment.cell(mut b, pigment.area(b), 0, 0, cp, f, white, black)
-            var line = "{cp}"
+            var line = "{cp} {pigment.has_glyph(f, cp)}"
             for y in 0..16 {
                 var v: int = 0
                 for x in 0..8 {

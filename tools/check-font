@@ -65,8 +65,10 @@ def main():
             continue
         got = subprocess.run([*command, *runs], cwd=HOME, capture_output=True, text=True, timeout=300)
         lines = got.stdout.splitlines()
-        drawn = {int(x.split()[0]): [int(v) for v in x.split()[1:]] for x in lines[:-1] if x[:1].isdigit()}
-        wrong = [c for c in want if drawn.get(c) != want[c]]
+        # Each line: the code point, whether the font has a glyph of its own for it, and the sixteen bytes drawn.
+        said = {int(x.split()[0]): x.split()[1:] for x in lines[:-1] if x[:1].isdigit()}
+        drawn = {c: [int(v) for v in x[1:]] for c, x in said.items()}
+        wrong = [c for c in want if drawn.get(c) != want[c] or said[c][0] != ("true" if c in glyphs else "false")]
         good = not wrong and len(drawn) == len(want) and lines[-1:] == ["DONE glyphs"]
         bad += not good
         print("PASS" if good else "FAIL", f"font {name}: {len(want) - len(wrong)} of {len(want)} glyphs", wrong[:5] or "")

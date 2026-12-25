@@ -138,6 +138,74 @@ fn shapes(f: pigment.Font) -> int ! pigment.BitmapError {
     check.close(r)
 }
 
+// Which code points are the font's own: at the ends of its runs, just outside
+// them, and far away. tools/check-font asks about every one.
+fn own(f: pigment.Font) -> int {
+    var r = check.row("text.has_glyph")
+    let high: int = 9223372036854775807
+    for cp in [32, 63, 65, 126, 127, 160, 383, 402, 461, 468, 0x2588] {
+        check.same(mut r, if pigment.has_glyph(f, cp) then 1 else 0, 1, cp, 0)
+    }
+    for cp in [
+        -high - 1,
+        -1,
+        0,
+        10,
+        31,
+        128,
+        159,
+        384,
+        401,
+        403,
+        460,
+        469,
+        0x4e2d,
+        1114111,
+        1114112,
+        high,
+    ] {
+        check.same(mut r, if pigment.has_glyph(f, cp) then 1 else 0, 0, cp, 1)
+    }
+    check.close(r)
+}
+
+// Bold is a line drawn twice, the second time one pixel to the right, in an
+// area as wide as the line: the last column of the second must be cut off
+// there, and the neighbour's pixels stay.
+fn bold(f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row("text.bold_cut")
+    // The full block fills its cell, so its second drawing always reaches out.
+    let word = "Ag\u{2588}"
+    var one = pigment.bitmap(W, H, pigment.BGRA)?
+    var two = pigment.bitmap(W, H, pigment.BGRA)?
+    let ink = pigment.rgb(250, 240, 30)
+    let cells = pigment.rect(5, 7, 24, 16)
+    let a = pigment.inside(pigment.area(two), cells)
+    pigment.text(mut one, pigment.area(one), 5, 7, word, f, ink)
+    pigment.text(mut two, a, 0, 0, word, f, ink)
+    pigment.text(mut two, a, 1, 0, word, f, ink)
+    var thick: int = 0
+    for y in 0..H {
+        for x in 0..W {
+            let inside = x >= 5 && x < 29 && y >= 7 && y < 23
+            let here = pigment.pixel(one, x, y)
+            let left = if x > 5 then pigment.pixel(one, x - 1, y) else 0
+            let want = if !inside then 0 else if here != 0 then here else left
+            check.same(mut r, pigment.pixel(two, x, y), want, x, y)
+            if want != here {
+                thick += 1
+            }
+        }
+    }
+    check.same(mut r, if thick > 20 then 1 else 0, 1, thick, 0)
+    // The column past the area: uncut, the block would have reached it.
+    pigment.text(mut one, pigment.area(one), 6, 7, word, f, ink)
+    check.same(mut r, if pigment.pixel(one, 29, 10) != 0 then 1 else 0, 1, 29, 10)
+    pigment.end_bitmap(take one)
+    pigment.end_bitmap(take two)
+    check.close(r)
+}
+
 // Lines from far outside, and the empty one.
 fn extremes(f: pigment.Font) -> int ! pigment.BitmapError {
     var r = check.row("text.extremes")
@@ -165,7 +233,9 @@ fn main() -> !int {
     let two = placed(true, full, f)?
     let three = shapes(f)?
     let four = extremes(f)?
+    let five = own(f)
+    let six = bold(f)?
     pigment.end_font(take f)
     print("DONE text")
-    if one + two + three + four == 0 then 0 else 1
+    if one + two + three + four + five + six == 0 then 0 else 1
 }

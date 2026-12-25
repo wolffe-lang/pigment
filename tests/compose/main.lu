@@ -293,6 +293,12 @@ fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     let c = pigment.bitmap(1, 1, pigment.BGRX)?
     let four = pigment.add_image(mut r, take c)
     check.same(mut row, if four != one && four != two && four != three then 1 else 0, 1, 6, four)
+    // Nor when the same place is used over and over.
+    pigment.drop_image(mut r, four)?
+    let d = pigment.bitmap(1, 1, pigment.BGRX)?
+    let five = pigment.add_image(mut r, take d)
+    check.same(mut row, if five != four then 1 else 0, 1, 6, five)
+    check.same(mut row, known(mut r, four), 0, 6, 1)
     // The good layer under the wrong one must not be drawn either.
     let whole = pigment.rect(0, 0, W, H)
     let good = pigment.layer(three, whole, 0, 0)
