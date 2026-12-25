@@ -6,8 +6,8 @@ paths, gradients, shadows and images. It knows nothing about windows, protocols 
 
 **Status: early.** Bitmaps, masks, colours, clipped areas and the drawing calls work: fill, blend, copy, fade, stamp
 through a mask, move, outline, and text in the console's 8x16 font. A renderer composites layers of pictures inside a
-damaged region and draws only what can be seen; it can fetch a picture from a file another program writes. Writing
-pixels out to a device or to another program comes next. Names may still change, so do not depend on it yet.
+damaged region and draws only what can be seen. It can fetch a picture from a file another program writes, and store one
+in a device's memory or in a file another program reads. Names may still change, so do not depend on it yet.
 
 ```wolf
 var b = pigment.bitmap(640, 480, pigment.BGRX)?
@@ -24,6 +24,16 @@ pigment.end_bitmap(take b)
 - **One small unsafe module.** `rows/` is the only place with raw memory. It checks every range before it touches it, and
   it goes away when the language can lend a window onto a list.
 - **Tests first.** Every row was committed failing before the code that turns it green.
+
+## What it asks for
+
+A program that uses pigment sees two capabilities in its manifest, `ffi` and `fs`, even if it only draws into its own
+memory:
+
+- `ffi`, because `rows/` calls the C library: for memory, for reading a shared file by position, and for mapping one.
+- `fs`, because `map_pool` asks the standard library what kind of file it opened, how long it is, and whether its name is
+  a link. Only that call uses it, and only on the path it is given. pigment never creates, resizes, renames or removes a
+  file.
 
 ## Working on it
 
