@@ -118,7 +118,7 @@ fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
     var changed: int = 0
     let rounds = if full then 500 else 6
     for case in 0..rounds {
-        var r = pigment.renderer()?
+        var r = pigment.renderer_of(64)?
         var pics = List[Pic]()
         for kind in 0..3 {
             let p = picture(mut r, kind, mut seed)?
@@ -170,7 +170,7 @@ fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
 fn frames(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.frames")
     var seed: int = 4242
-    var r = pigment.renderer()?
+    var r = pigment.renderer_of(64)?
     var out = pigment.bitmap(W, H, pigment.BGRX)?
     var fresh = pigment.bitmap(W, H, pigment.BGRX)?
     // They start out different, or two that nobody drew on would look alike.
@@ -256,7 +256,7 @@ fn drawn(mut r: pigment.Renderer, mut out: pigment.Bitmap, layers: List[pigment.
 // Numbers: each its own, never used again, and a wrong one found in time.
 fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.numbers")
-    var r = pigment.renderer()?
+    var r = pigment.renderer_of(64)?
     var out = pigment.bitmap(W, H, pigment.BGRA)?
     var a = pigment.bitmap(3, 2, pigment.BGRA)?
     pigment.poke(mut a, 2, 1, 1234)
@@ -311,7 +311,7 @@ fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
 // What cannot be seen is not drawn: the pixels to be drawn are counted.
 fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.skips")
-    var r = pigment.renderer()?
+    var r = pigment.renderer_of(64)?
     let a = pigment.bitmap(20, 10, pigment.BGRA)?
     let b = pigment.bitmap(20, 10, pigment.BGRX)?
     let clear = pigment.add_image(mut r, take a)
@@ -356,7 +356,7 @@ fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
 // Numbers from the ends of the range.
 fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.extremes")
-    var r = pigment.renderer()?
+    var r = pigment.renderer_of(64)?
     var out = pigment.bitmap(W, H, pigment.BGRA)?
     let b = pigment.bitmap(IW, IH, pigment.BGRX)?
     let image = pigment.add_image(mut r, take b)
@@ -378,6 +378,15 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
         (mut here.opaque).push(pigment.rect(v, v, high, high))
     }
     (mut layers).push(copy here)
+    // Two whose part and opaque rectangle lie as far left as there is, and say
+    // something about the pixels at 2, 3 all the same.
+    let ghost = pigment.solid(mut r, pigment.rgba(255, 0, 0, 0))?
+    var far = pigment.layer(ghost, pigment.rect(low, low, 4, 4), 1, 2)
+    (mut far.opaque).push(pigment.rect(low + 1, low + 1, 2, 1))
+    (mut layers).push(copy far)
+    far = pigment.layer(ghost, pigment.rect(high - 3, high - 3, 3, 3), 1, 6)
+    (mut far.opaque).push(pigment.rect(high - 2, high - 2, 1, 1))
+    (mut layers).push(copy far)
     let damage = [
         pigment.rect(low, low, high, high),
         pigment.rect(-9, -9, high, high),
@@ -386,13 +395,10 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     pigment.compose(mut r, mut out, pigment.rgb(7, 7, 7), layers, damage, 1)?
     for i in 0..W * H {
         let seen = i % W >= 20 && i / W >= 10
-        check.same(
-            mut row,
-            pigment.pixel(out, i % W, i / W),
-            if seen then 0xff010203 else 0xff070707,
-            0,
-            i,
-        )
+        // Transparent red, read as opaque, is the colour it is stored as: black.
+        let dark = i == 3 * W + 2 || i == 3 * W + 3 || i == 7 * W + 2
+        let v: int = if dark then 0xff000000 else if seen then 0xff010203 else 0xff070707
+        check.same(mut row, pigment.pixel(out, i % W, i / W), v, 0, i)
     }
     pigment.end_bitmap(take out)
     pigment.end_renderer(take r)

@@ -25,6 +25,7 @@ pub struct Layout {
 /// for any number of files.
 pub struct Reader {
     room: rows.Pixels,
+    size: int,
 }
 
 /// Why a part was not fetched. `outside`: the layout does not fit the file as
@@ -45,8 +46,13 @@ pub fn end_shared(take s: Shared) {
 
 /// Make the room fetching needs.
 pub fn reader() -> Reader ! {no_memory} {
-    let room = rows.pixels(ROOM)?
-    Reader { room: room }
+    reader_of(ROOM)
+}
+
+// A reader with room for this many pixels.
+fn reader_of(size: int) -> Reader ! {no_memory} {
+    let room = rows.pixels(size)?
+    Reader { room: room, size: size }
 }
 
 /// Give the room back.
@@ -81,7 +87,7 @@ pub fn fetch(
         rows.read(mut dst.px, p.y * dst.w, s.file, first, p.w * p.h)?
         return
     }
-    if p.w * 8 < step {
+    if p.w * 8 < step || p.w > r.size {
         // A narrow part: a read a row, or most of what was read would be wasted.
         for i in 0..p.h {
             rows.read(mut dst.px, (p.y + i) * dst.w + p.x, s.file, first + i * from.stride, p.w)?
@@ -89,7 +95,7 @@ pub fn fetch(
         return
     }
     // As many rows at a time as there is room for, then only the wanted columns.
-    let most = (ROOM - p.w) / step + 1
+    let most = (r.size - p.w) / step + 1
     var done: int = 0
     while done < p.h {
         let n = if p.h - done < most then p.h - done else most

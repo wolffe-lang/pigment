@@ -1,6 +1,12 @@
 //! Compositing: pictures by number, a list of layers, and the parts of the
 //! output to make again. The caller never blends on the output itself, so that
 //! another renderer can take this one's place behind the same calls.
+//!
+//! It works in two parts. `plan` decides which pixels of which picture go
+//! where, from the top layer down, so that nothing hidden is drawn. `run` then
+//! draws those steps from the bottom up.
+
+use pigment.rows
 
 /// Pictures handed over for compositing, and the room fetching needs.
 pub struct Renderer {
@@ -43,57 +49,269 @@ pub struct Layer {
 
 /// A renderer with no pictures.
 pub fn renderer() -> Renderer ! {no_memory} {
-    let room = reader()?
+    renderer_of(ROOM)
+}
+
+// For tests: a renderer that fetches through this many pixels of room. The
+// checked machine of wolf 0.2.48 cannot follow a block of more than 64 KiB.
+pub(pkg) fn renderer_of(room: int) -> Renderer ! {no_memory} {
+    let room = reader_of(room)?
     Renderer { images: List[Image](), last: 0, room: room }
 }
 
 /// End the renderer and every picture it still has.
 pub fn end_renderer(take r: Renderer) {
+    for i in 0..r.images.len {
+        if r.images[i].live {
+            let b = take_out(mut r, i)
+            end_bitmap(take b)
+        }
+    }
     end_reader(take r.room)
+}
+
+// The place of a picture, or -1.
+fn find(r: Renderer, image: int) -> int {
+    for i in 0..r.images.len {
+        if r.images[i].id == image && r.images[i].live then return i
+    }
+    -1
+}
+
+// Put a picture in a place nobody uses, under a new number.
+fn put_in(mut r: Renderer, take b: Bitmap, solid: bool, word: int) -> int {
+    r.last += 1
+    let it = Image { id: r.last, live: true, solid: solid, word: word, b: b }
+    for i in 0..r.images.len {
+        if !r.images[i].live {
+            r.images[i] = it
+            return r.last
+        }
+    }
+    (mut r.images).push(it)
+    r.last
+}
+
+// Take the bitmap out of a place. This is the one spot where the name of a
+// bitmap's memory is copied: the place forgets it in the same breath.
+fn take_out(mut r: Renderer, i: int) -> Bitmap {
+    let b = copy r.images[i].b
+    r.images[i].live = false
+    b
 }
 
 /// Hand a bitmap over. The answer is its number, which is never used again.
 pub fn add_image(mut r: Renderer, take b: Bitmap) -> int {
-    end_bitmap(take b)
-    0
+    put_in(mut r, take b, false, 0)
 }
 
 /// A picture of one colour and any size.
 pub fn solid(mut r: Renderer, c: Color) -> int ! {no_memory} {
-    0
+    let none = rows.pixels(0)?
+    let empty = Bitmap { px: none, w: 0, h: 0, format: BGRA }
+    put_in(mut r, take empty, true, c.word)
 }
 
 /// Take a bitmap back, to draw on it or to keep it. Its number ends. One
 /// colour has no bitmap: `unknown_image`.
 pub fn take_image(mut r: Renderer, image: int) -> Bitmap ! ImageError {
-    unknown_image
+    let i = find(r, image)
+    if i < 0 || r.images[i].solid then return unknown_image
+    take_out(mut r, i)
 }
 
 /// End a picture.
-pub fn drop_image(mut r: Renderer, image: int) -> () ! ImageError {}
+pub fn drop_image(mut r: Renderer, image: int) -> () ! ImageError {
+    let i = find(r, image)
+    if i < 0 then return unknown_image
+    let b = take_out(mut r, i)
+    end_bitmap(take b)
+}
 
 /// Say that these parts of a picture have new pixels. This renderer reads
 /// pictures where they lie and has nothing to do; another will copy them.
-pub fn changed(mut r: Renderer, image: int, damage: List[Rect]) -> () ! ImageError {}
+#[allow(w1002)]
+pub fn changed(mut r: Renderer, image: int, damage: List[Rect]) -> () ! ImageError {
+    if find(r, image) < 0 then return unknown_image
+}
 
-/// `fetch` into a picture, and mark the part as changed.
+/// `fetch` into a picture, and mark the part as changed. One colour has no
+/// pixels to fetch into: `unknown_image`.
 pub fn fetch_image(
     mut r: Renderer,
     image: int,
     s: Shared,
     from: Layout,
     part: Rect,
-) -> () ! FetchImageError {}
+) -> () ! FetchImageError {
+    let i = find(r, image)
+    if i < 0 || r.images[i].solid then return unknown_image
+    fetch(mut r.images[i].b, mut r.room, s, from, part)?
+}
 
 /// A layer that shows `part` at x, y in full strength.
 pub fn layer(image: int, part: Rect, x: int, y: int) -> Layer {
     Layer { image: image, part: copy part, x: x, y: y, alpha: 255, opaque: List[Rect]() }
 }
 
+// One rectangle to draw. `image` is a place in the renderer, or -1 for the
+// background; x, y are in the output and sx, sy in the picture.
+struct Step {
+    image: int,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    sx: int,
+    sy: int,
+    alpha: int,
+    opaque: bool,
+}
+
+// The damage inside the output, in rectangles that share no pixel.
+fn apart_pieces(damage: List[Rect], w: int, h: int) -> List[Rect] {
+    var out = List[Rect]()
+    for d in damage {
+        var fresh = [meet(d, rect(0, 0, w, h))]
+        for i in 0..out.len {
+            fresh = all_without(fresh, out[i])
+        }
+        for f in fresh {
+            if !is_empty(f) {
+                (mut out).push(copy f)
+            }
+        }
+    }
+    out
+}
+
+// Every step, the top one first. `left` is what no opaque pixel covers yet.
+fn plan(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> List[Step] {
+    var steps = List[Step]()
+    var left = apart_pieces(damage, w, h)
+    let screen = Area { left: 0, top: 0, clip: rect(0, 0, w, h) }
+    for n in 0..layers.len {
+        let at = layers.len - 1 - n
+        let alpha = layers[at].alpha
+        let i = find(r, layers[at].image)
+        if alpha == 0 || i < 0 {
+            continue
+        }
+        let part = copy layers[at].part
+        let solid = r.images[i].solid
+        // One colour is as large as the part, wherever that part lies.
+        let f = if solid {
+            let p = place(
+                Area { left: layers[at].x, top: layers[at].y, clip: copy screen.clip },
+                rect(0, 0, part.w, part.h),
+            )
+            Fit { left: p.x, top: p.y, x: 0, y: 0, w: p.w, h: p.h }
+        } else {
+            fit(screen, layers[at].x, layers[at].y, part, r.images[i].b.w, r.images[i].b.h)
+        }
+        if f.w == 0 {
+            continue
+        }
+        let here = rect(f.left, f.top, f.w, f.h)
+        var hides = List[Rect]()
+        if (if solid then r.images[i].word >> 24 == 255 else r.images[i].b.format == BGRX) {
+            (mut hides).push(copy here)
+        } else {
+            for o in layers[at].opaque {
+                // Cut to the part first: from there on every sum is small.
+                let m = meet(o, part)
+                let x = landing(layers[at].x, 0, m.x, part.x, m.w)
+                let y = landing(layers[at].y, 0, m.y, part.y, m.h)
+                (mut hides).push(meet(rect(x, y, m.w, m.h), here))
+            }
+        }
+        var seen = List[Rect]()
+        for q in left {
+            let m = meet(q, here)
+            if !is_empty(m) {
+                (mut seen).push(copy m)
+            }
+        }
+        for o in hides {
+            for q in seen {
+                let m = meet(q, o)
+                if !is_empty(m) {
+                    (mut steps).push(step_of(i, m, f, alpha, true))
+                }
+            }
+            seen = all_without(seen, o)
+            if alpha == 255 {
+                left = all_without(left, o)
+            }
+        }
+        for q in seen {
+            (mut steps).push(step_of(i, q, f, alpha, false))
+        }
+    }
+    for q in left {
+        (mut steps).push(Step {
+            image: -1,
+            x: q.x,
+            y: q.y,
+            w: q.w,
+            h: q.h,
+            sx: 0,
+            sy: 0,
+            alpha: 255,
+            opaque: true,
+        })
+    }
+    steps
+}
+
+// The step for the part m of a layer that lands as f says.
+fn step_of(i: int, m: Rect, f: Fit, alpha: int, opaque: bool) -> Step {
+    Step {
+        image: i,
+        x: m.x,
+        y: m.y,
+        w: m.w,
+        h: m.h,
+        sx: f.x + m.x - f.left,
+        sy: f.y + m.y - f.top,
+        alpha: alpha,
+        opaque: opaque,
+    }
+}
+
+// Draw one step.
+fn run(r: Renderer, mut out: Bitmap, back: Color, s: Step) {
+    let set = top_byte(out)
+    let from = if s.opaque then OPAQUE as u32 else 0
+    let one = s.image < 0 || r.images[s.image].solid
+    let whole: int = if s.image < 0 then back.word else if one then r.images[s.image].word else 0
+    let word = faded(if s.opaque && s.image >= 0 then whole | OPAQUE else whole, s.alpha) as u32
+    for i in 0..s.h {
+        let at = (s.y + i) * out.w + s.x
+        if one {
+            if s.opaque && s.alpha == 255 {
+                rows.fill(mut out.px, at, s.w, word | set)
+            } else {
+                rows.tint(mut out.px, at, s.w, word, set)
+            }
+            continue
+        }
+        let of = (s.sy + i) * r.images[s.image].b.w + s.sx
+        if s.alpha < 255 {
+            rows.over_faded(mut out.px, at, r.images[s.image].b.px, of, s.w, s.alpha, from, set)
+        } else if s.opaque {
+            rows.blit(mut out.px, at, r.images[s.image].b.px, of, s.w, from)
+        } else {
+            rows.over(mut out.px, at, r.images[s.image].b.px, of, s.w, 0, set)
+        }
+    }
+}
+
 /// Make the damaged parts of the output again: `back`, then every layer in
 /// order, the first one lowest. Pixels outside the damage do not change.
 /// `unknown_image` is found before a pixel is drawn. `bands` is how many tasks
 /// may share the work; so far there is one whatever is asked.
+#[allow(w1002)]
 pub fn compose(
     mut r: Renderer,
     mut out: Bitmap,
@@ -101,9 +319,23 @@ pub fn compose(
     layers: List[Layer],
     damage: List[Rect],
     bands: int,
-) -> () ! ImageError {}
+) -> () ! ImageError {
+    assert(bands >= 1)
+    for i in 0..layers.len {
+        assert(layers[i].alpha >= 0 && layers[i].alpha <= 255)
+        if find(r, layers[i].image) < 0 then return unknown_image
+    }
+    let steps = plan(r, out.w, out.h, layers, damage)
+    for i in 0..steps.len {
+        run(r, mut out, back, steps[steps.len - 1 - i])
+    }
+}
 
 // For tests: how many pixels a compose would draw, one drawn twice counting twice.
 pub(pkg) fn planned(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> int {
-    0
+    var n: int = 0
+    for s in plan(r, w, h, layers, damage) {
+        n += s.w * s.h
+    }
+    n
 }

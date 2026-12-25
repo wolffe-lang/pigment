@@ -74,3 +74,12 @@ fn laid(c: Color, under: Color) -> int {
     }
     out
 }
+
+// A pixel times k / 255.
+fn faded(word: int, k: int) -> int {
+    var out: int = 0
+    for i in 0..4 {
+        out += times(word >> i * 8 & 255, k) << i * 8
+    }
+    out
+}

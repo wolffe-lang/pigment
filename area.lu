@@ -128,3 +128,36 @@ fn landed(a: Area, r: Rect, dx: int, dy: int) -> Rect {
     if is_empty(start) then return start
     meet(rect(plus(start.x, dx), plus(start.y, dy), start.w, start.h), a.clip)
 }
+
+// Add what is left of a without the pixels of b: up to four rectangles that
+// share no pixel.
+fn without(mut out: List[Rect], a: Rect, b: Rect) {
+    let m = meet(a, b)
+    if is_empty(m) {
+        if !is_empty(a) {
+            (mut out).push(copy a)
+        }
+        return
+    }
+    let right = m.x + m.w
+    let bottom = m.y + m.h
+    for part in [
+        rect(a.x, a.y, a.w, m.y - a.y),
+        rect(a.x, bottom, a.w, a.y + a.h - bottom),
+        rect(a.x, m.y, m.x - a.x, m.h),
+        rect(right, m.y, a.x + a.w - right, m.h),
+    ] {
+        if !is_empty(part) {
+            (mut out).push(copy part)
+        }
+    }
+}
+
+// The pixels of every rectangle in `from` that are not in b.
+fn all_without(from: List[Rect], b: Rect) -> List[Rect] {
+    var out = List[Rect]()
+    for a in from {
+        without(mut out, a, b)
+    }
+    out
+}
