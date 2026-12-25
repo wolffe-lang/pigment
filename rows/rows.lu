@@ -268,8 +268,35 @@ pub(pkg) fn stamp(mut d: Pixels, at: int, m: Coverage, from: int, n: int, word: 
 
 /// n pixels (0 to 32) from the low n bits of `pattern`, highest first: `ink`
 /// where a bit is set, `paper` where it is not.
-pub(pkg) fn bits(mut d: Pixels, at: int, n: int, pattern: int, ink: u32, paper: u32) {}
+#[allow(w1002)]
+pub(pkg) fn bits(mut d: Pixels, at: int, n: int, pattern: int, ink: u32, paper: u32) {
+    let da = pixels_at(d, at, n)
+    assert(n <= 32)
+    let differ = ink ^ paper
+    // # Safety: pixels_at checked the range (1).
+    unsafe {
+        let dst = da as *u32
+        for i in 0..n {
+            let on = (pattern >> n - 1 - i & 1) as wrapping[u32]
+            dst[i] = paper ^ differ & (0 - on) as u32
+        }
+    }
+}
 
 /// The same, with `ink` over the destination where a bit is set and nothing
 /// where it is not.
-pub(pkg) fn bits_over(mut d: Pixels, at: int, n: int, pattern: int, ink: u32, set_d: u32) {}
+#[allow(w1002)]
+pub(pkg) fn bits_over(mut d: Pixels, at: int, n: int, pattern: int, ink: u32, set_d: u32) {
+    let da = pixels_at(d, at, n)
+    assert(n <= 32)
+    let p = ink as wrapping[u32]
+    // # Safety: pixels_at checked the range (1).
+    unsafe {
+        let dst = da as *u32
+        for i in 0..n {
+            if pattern >> n - 1 - i & 1 == 1 {
+                dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
+            }
+        }
+    }
+}
