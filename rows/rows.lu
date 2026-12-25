@@ -130,28 +130,37 @@ pub(pkg) fn blit8(mut d: Coverage, at: int, s: Coverage, from: int, n: int) {
     }
 }
 
+// Copy n pixels between two places of one block whose ranges share nothing.
+fn piece(da: u64, sa: u64, n: int) {
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: `shift` checked the whole move (1); this piece is apart (2).
+    // The second pointer is made from the first, so that reading through one
+    // says nothing against writing through the other.
+    unsafe {
+        let dst = da as *u32
+        let src = dst.with_addr(sa as uint)
+        for i in 0..n {
+            dst[i] = src[i]
+        }
+    }
+}
+
 /// Copy n pixels inside one block; the two ranges may overlap.
+///
+/// The move is made in pieces no longer than its distance, so that no piece
+/// overlaps itself, starting from the end that is not yet overwritten.
 #[allow(w1002)]
 pub(pkg) fn shift(mut d: Pixels, at: int, from: int, n: int) {
     let da = pixels_at(d, at, n)
     let sa = pixels_at(d, from, n)
-    // # Safety: both ranges are checked (1). They may overlap, so one pointer
-    // serves both: with two, a read through one would forbid the write through
-    // the other. The copy runs from the end that is not yet overwritten.
-    unsafe {
-        if at > from {
-            let p = sa as *u32
-            let up = at - from
-            for i in 0..n {
-                p[up + n - 1 - i] = p[n - 1 - i]
-            }
-        } else {
-            let p = da as *u32
-            let down = from - at
-            for i in 0..n {
-                p[i] = p[down + i]
-            }
-        }
+    let far = if at > from then at - from else from - at
+    if far == 0 then return
+    var left = n
+    while left > 0 {
+        let size = if left < far then left else far
+        let start = if at > from then left - size else n - left
+        piece(da + (start * 4) as u64, sa + (start * 4) as u64, size)
+        left -= size
     }
 }
 

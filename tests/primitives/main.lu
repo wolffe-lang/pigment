@@ -119,6 +119,13 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
     }
     let pattern = check.next(mut b.seed) * 2 + pick % 2
     let n = if kind >= 15 && count > 32 then 32 else count
+    // How far a move goes: nothing, a little, or further than it is long.
+    let far: int = match pick {
+        0 => 0,
+        1 => 1,
+        2 => 3,
+        _ => if n < 9 then n + 1 else 9,
+    }
     let w = word as u32
     let o = other as u32
     let op = OPAQUE as u32
@@ -132,8 +139,8 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         2 => rows.blit(mut b.d, at, b.s, from, n, 0),
         3 => rows.blit(mut b.d, at, b.s, from, n, op),
         4 => rows.blit_swapped(mut b.d, at, b.s, from, n),
-        5 => rows.shift(mut b.d, at + 3, at, n),
-        6 => rows.shift(mut b.d, at, at + 3, n),
+        5 => rows.shift(mut b.d, at + far, at, n),
+        6 => rows.shift(mut b.d, at, at + far, n),
         7 => {
             let bytes = as_bytes(b.source, from, n)
             rows.load(mut b.d, at, bytes, from, n, 0)
@@ -148,7 +155,7 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         15 => rows.bits(mut b.d, at, n, pattern, w, o),
         _ => rows.bits_over(mut b.d, at, n, pattern, w, 0),
     }
-    let start = if kind == 5 then at + 3 else at
+    let start = if kind == 5 then at + far else at
     for i in 0..ROOM {
         let was = b.under[i]
         let j = i - start
@@ -161,8 +168,8 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
                 2 => s,
                 3 => reference.opaque(s),
                 4 => reference.opaque(reference.swapped(s)),
-                5 => b.under[i - 3],
-                6 => b.under[i + 3],
+                5 => b.under[i - far],
+                6 => b.under[i + far],
                 7 => s,
                 8 => reference.over(s, was),
                 9 => reference.over(reference.opaque(s), was),
