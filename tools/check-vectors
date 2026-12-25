@@ -47,7 +47,8 @@ fn main() -> !int {{
     var s = rows.pixels(n * 2)?
     var m = rows.coverage(n * 2)?
     var o = rows.coverage(n * 2)?
-    var w = rows.no_window()
+    // Never run, so what the number names does not matter; its size is not known when this is compiled.
+    var w = rows.window_of(n, 0, n * 4)?
     rows.put(mut s, 0, 1)
     rows.put8(mut o, 0, 1)
     {call}
