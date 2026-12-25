@@ -48,25 +48,31 @@ pub fn corner(radius: int) -> List[int] {
     var out = List[int]()
     let far = 512 * radius * (512 * radius)
     for j in 0..radius {
-        for i in 0..radius {
-            var n: int = 0
-            for k in 0..256 {
-                let up = 512 * j + 2 * k + 1
-                // The samples of this line that are inside come first: find how many.
-                var low: int = 0
-                var high: int = 256
-                while low < high {
-                    let middle = (low + high) / 2
-                    let across = 512 * i + 2 * middle + 1
-                    if across * across + up * up <= far {
-                        low = middle + 1
-                    } else {
-                        high = middle
-                    }
+        var inside = List[int]()
+        for _ in 0..radius {
+            (mut inside).push(0)
+        }
+        for k in 0..256 {
+            let up = 512 * j + 2 * k + 1
+            // The samples of this line that are inside come first: find how many.
+            var low: int = 0
+            var high = 256 * radius
+            while low < high {
+                let middle = (low + high) / 2
+                let across = 2 * middle + 1
+                if across * across + up * up <= far {
+                    low = middle + 1
+                } else {
+                    high = middle
                 }
-                n += low
             }
-            (mut out).push((510 * n + 65536) / 131072)
+            for i in 0..radius {
+                let there = low - 256 * i
+                inside[i] += if there < 0 then 0 else if there > 256 then 256 else there
+            }
+        }
+        for i in 0..radius {
+            (mut out).push((510 * inside[i] + 65536) / 131072)
         }
     }
     out

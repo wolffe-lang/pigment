@@ -5,7 +5,8 @@
 
 tests/arcs/main.lu draws a white shape with round corners on black, which shows its coverage, and prints it.
 This works the same numbers out with tools/coverage.py, which it first checks against a count of every sample
-point one by one. Of the checked machine's output only the sha256 is known, and it gets the smaller radii.
+point one by one. Of the checked machine's output only the sha256 is known. It and lupin get the smaller
+radii: neither can follow the end of a block of more than 64 KiB (wolf-lang#1524).
 """
 import argparse
 import hashlib
@@ -58,7 +59,7 @@ def main():
             raise SystemExit("FAIL round: it does not build\n" + errors(got.stdout + got.stderr))
     bad = 0
     for engine in engines:
-        radii = SMALL if engine == "checked" else ALL
+        radii = ALL if engine == "native" else SMALL
         words = [str(max(radii)), *map(str, radii)]
         want = expected(radii)
         if engine == "checked":

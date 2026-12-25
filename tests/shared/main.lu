@@ -381,7 +381,7 @@ fn image() -> int ! {
     let from = pigment.Layout { at: 0, stride: W * 4, w: W, h: H }
     let part = pigment.rect(2, 3, 30, 15)
     for room in [65536, 100, 8] {
-        var r = pigment.renderer_of(room)?
+        var r = pigment.renderer_of(room, 20)?
         var b = pigment.bitmap(W, H, pigment.BGRA)?
         dirty(mut b)
         let id = pigment.add_image(mut r, take b)

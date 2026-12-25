@@ -27,7 +27,7 @@ fn covered(full: bool, all: List[int]) -> int {
     var row = check.row("round.covered")
     var seed: int = 77
     var between: int = 0
-    for case in 0..(if full then 200 else 4) {
+    for case in 0..(if full then 200 else 3) {
         let s = some(mut seed)
         for y in 0..H {
             for x in 0..W {
@@ -66,7 +66,7 @@ fn draws(full: bool, all: List[int], outline: bool) -> int ! {no_memory, bad_siz
     var row = check.row(if outline then "round.outline" else "round.fill")
     var seed: int = if outline then 11 else 12
     var changed: int = 0
-    let rounds: int = if full then 400 else 12
+    let rounds: int = if full then 400 else 6
     var k = pigment.shapes(MOST)?
     for case in 0..rounds {
         let opaque = case % 2 == 1

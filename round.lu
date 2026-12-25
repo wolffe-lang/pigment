@@ -39,11 +39,7 @@ pub fn covered(s: Round, x: int, y: int) -> int {
             // Counted away from the arc's centre.
             let across = if i % 2 == 0 then squares[i].x + r - 1 - x else x - squares[i].x
             let up = if i < 2 then squares[i].y + r - 1 - y else y - squares[i].y
-            var n: int = 0
-            for k in 0..256 {
-                n += samples(r, up * 256 + k, across)
-            }
-            return of_samples(n)
+            return of_samples(samples(r, up, across))
         }
     }
     255
@@ -63,22 +59,23 @@ fn corners_of(at: Rect, r: int) -> List[Rect] {
     ]
 }
 
-// How many of the 256 samples a line has in the pixel `across` from the centre
-// are inside, for the line-th line above it: found by halving.
-fn samples(r: int, line: int, across: int) -> int {
-    let far = 512 * r * (512 * r) - (2 * line + 1) * (2 * line + 1)
-    var low: int = 0
-    var high: int = 256
-    while low < high {
-        let middle = (low + high) / 2
-        let d = 512 * across + 2 * middle + 1
-        if d * d <= far {
-            low = middle + 1
-        } else {
-            high = middle
+// How many of a pixel's samples are inside, for the pixel `across` and `up`
+// from the arc's centre.
+fn samples(r: int, up: int, across: int) -> int {
+    let far = 512 * r * (512 * r)
+    let start = 512 * across - 1
+    var n: int = 0
+    // The samples of a line that are inside come first, and there are never
+    // more of them than in the line before.
+    var edge: int = 256
+    for line in up * 256..up * 256 + 256 {
+        let d = 2 * line + 1
+        while edge > 0 && (start + 2 * edge) * (start + 2 * edge) + d * d > far {
+            edge -= 1
         }
+        n += edge
     }
-    low
+    n
 }
 
 // Places for corners that are ready.
