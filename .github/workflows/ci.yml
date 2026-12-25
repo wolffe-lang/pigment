@@ -34,6 +34,18 @@ jobs:
         run: |
           python3 -I tools/make-font --check
           python3 -I tools/check-font
+      - name: scenes
+        run: |
+          python3 -I tools/make-scenes --check
+          python3 -I tools/check-scenes --pictures .work/pictures
+      - name: the scenes that differ, as pictures
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scenes-${{ matrix.os }}
+          path: .work/pictures
+          if-no-files-found: ignore
+          include-hidden-files: true
       - name: vectors
         run: python3 -I tools/check-vectors --show
       - name: plants
@@ -61,6 +73,10 @@ jobs:
         run: |
           python3 -I tools/make-font --check
           python3 -I tools/check-font --engine lupin
+      - name: scenes
+        run: |
+          python3 -I tools/make-scenes --check
+          python3 -I tools/check-scenes --engine checked --engine lupin
       - name: the compiler still refuses this host, by name
         shell: bash
         run: |
