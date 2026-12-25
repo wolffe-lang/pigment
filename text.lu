@@ -55,8 +55,8 @@ pub fn console_font() -> Font ! {no_memory} {
     Font { bits: bits, first: first, place: place, count: count }
 }
 
-// The number of a code point's glyph, or of the question mark's.
-fn glyph_of(f: Font, cp: int) -> int {
+// The number of a code point's own glyph, or -1.
+fn own_glyph(f: Font, cp: int) -> int {
     var low: int = 0
     var high = f.first.len
     // The last run that starts at or before cp is in low..high.
@@ -69,7 +69,7 @@ fn glyph_of(f: Font, cp: int) -> int {
         }
     }
     let end = if low + 1 < f.first.len then f.place[low + 1] else f.count
-    if cp < f.first[low] || cp - f.first[low] >= end - f.place[low] then return 63 - f.first[0]
+    if cp < f.first[low] || cp - f.first[low] >= end - f.place[low] then return -1
     f.place[low] + cp - f.first[low]
 }
 
@@ -78,10 +78,16 @@ pub fn end_font(take f: Font) {
     rows.end_coverage(take f.bits)
 }
 
+// The number of the glyph a code point draws as: its own, or the question mark's.
+fn glyph_of(f: Font, cp: int) -> int {
+    let own = own_glyph(f, cp)
+    if own < 0 then own_glyph(f, 63) else own
+}
+
 /// Whether the font has a glyph of its own for a code point. Every other
 /// number, whatever it is, draws as `?`.
 pub fn has_glyph(f: Font, cp: int) -> bool {
-    f.count < 0
+    own_glyph(f, cp) >= 0
 }
 
 /// Draw one character in its cell: the whole cell in `paper`, then the
