@@ -13,12 +13,49 @@ pub fn rgb(r: int, g: int, b: int) -> Color {
 /// A colour from red, green, blue and alpha, 0 to 255 each. The colour is not
 /// multiplied by alpha; this does it.
 pub fn rgba(r: int, g: int, b: int, a: int) -> Color {
-    Color { word: 0 }
+    let top = part(a)
+    Color { word: top << 24 | times(r, a) << 16 | times(g, a) << 8 | times(b, a) }
+}
+
+// The value, once it is known to fit a channel.
+fn part(v: int) -> int {
+    assert(v >= 0 && v <= 255)
+    v
+}
+
+// A channel times alpha / 255, to the nearest integer.
+fn times(v: int, a: int) -> int {
+    (part(v) * a * 2 + 255) / 510
+}
+
+// The value of a hexadecimal digit, or -1.
+fn digit(b: int) -> int {
+    match b {
+        48..=57 => b - 48,
+        65..=70 => b - 55,
+        97..=102 => b - 87,
+        _ => -1,
+    }
 }
 
 /// A colour from `#rgb`, `#rrggbb` or `#rrggbbaa`, in either case.
 pub fn hex(text: str) -> Color ! {bad_color} {
-    bad_color
+    let n = text.len
+    if n != 4 && n != 7 && n != 9 then return bad_color
+    if !text.starts_with("#") then return bad_color
+    var all: int = 0
+    for i in 1..n {
+        let d = digit(text.bytes()[i] as int)
+        if d < 0 then return bad_color
+        all = all * 16 + d
+        if n == 4 {
+            all = all * 16 + d
+        }
+    }
+    if n < 9 {
+        all = all * 256 + 255
+    }
+    rgba(all >> 24, all >> 16 & 255, all >> 8 & 255, all & 255)
 }
 
 /// The pixel the colour is stored as: 0xAARRGGBB, multiplied by alpha.

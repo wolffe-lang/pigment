@@ -22,6 +22,22 @@ pub struct Area {
     clip: Rect,
 }
 
+// a + b, held at the ends of the range. Whatever is held there is so far
+// outside every bitmap that it is never drawn, so the error is never seen.
+fn plus(a: int, b: int) -> int {
+    if b > 0 && a > HIGH - b then return HIGH
+    if b < 0 && a < LOW - b then return LOW
+    a + b
+}
+
+fn larger(a: int, b: int) -> int {
+    if a > b then a else b
+}
+
+fn smaller(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
 /// A rectangle, by position and size.
 pub fn rect(x: int, y: int, w: int, h: int) -> Rect {
     Rect { x: x, y: y, w: w, h: h }
@@ -29,30 +45,41 @@ pub fn rect(x: int, y: int, w: int, h: int) -> Rect {
 
 /// Whether the rectangle holds no pixel.
 pub fn is_empty(r: Rect) -> bool {
-    true
+    r.w <= 0 || r.h <= 0
 }
 
 /// Whether the pixel is inside.
 pub fn contains(r: Rect, x: int, y: int) -> bool {
-    false
+    x >= r.x && x < plus(r.x, r.w) && y >= r.y && y < plus(r.y, r.h)
 }
 
 /// The part two rectangles share; if none, a rectangle of zeros.
 pub fn meet(a: Rect, b: Rect) -> Rect {
-    rect(0, 0, 0, 0)
+    if is_empty(a) || is_empty(b) then return rect(0, 0, 0, 0)
+    let x = larger(a.x, b.x)
+    let y = larger(a.y, b.y)
+    let right = smaller(plus(a.x, a.w), plus(b.x, b.w))
+    let bottom = smaller(plus(a.y, a.h), plus(b.y, b.h))
+    if right <= x || bottom <= y then return rect(0, 0, 0, 0)
+    rect(x, y, right - x, bottom - y)
 }
 
 /// All of a bitmap.
 pub fn area(b: Bitmap) -> Area {
-    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+    Area { left: 0, top: 0, clip: rect(0, 0, width(b), height(b)) }
+}
+
+// The pixels of the bitmap that r covers and the area allows.
+fn place(a: Area, r: Rect) -> Rect {
+    meet(rect(plus(a.left, r.x), plus(a.top, r.y), r.w, r.h), a.clip)
 }
 
 /// The part of `a` that `r` covers, with positions counted from r's corner.
 pub fn inside(a: Area, r: Rect) -> Area {
-    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+    Area { left: plus(a.left, r.x), top: plus(a.top, r.y), clip: place(a, r) }
 }
 
 /// The part of `a` that `r` covers, with positions counted as before.
 pub fn clipped(a: Area, r: Rect) -> Area {
-    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+    Area { left: a.left, top: a.top, clip: place(a, r) }
 }
