@@ -34,5 +34,7 @@ jobs:
         run: python3 -I tools/check-vectors --show
       - name: plants
         run: python3 -I tools/check-plants
+      - name: idle
+        run: python3 -I tools/check-idle
       - name: timing (for the record, no limit)
         run: python3 -I tools/bench --quick

@@ -4,13 +4,22 @@ The 2D graphics library of aurora, a desktop for [PAX](https://github.com/wolffe
 [wolf](https://github.com/wolffe-lang/wolf-lang). It draws into memory: fills, copies, blends, bitmap text, and later
 paths, gradients, shadows and images. It knows nothing about windows, protocols or screens.
 
-**Status: the beginning.** Only the pixel row loops exist (`rows/`), with their tests. There is no public drawing
-interface yet, so there is nothing to depend on.
+**Status: early.** Bitmaps, masks, colours, clipped areas and the drawing calls work: fill, blend, copy, fade, stamp
+through a mask, move, outline, and fetching a picture from a file another program writes. Text and the layer renderer come
+next. Names may still change, so do not depend on it yet.
+
+```wolf
+var b = pigment.bitmap(640, 480, pigment.BGRX)?
+let a = pigment.inside(pigment.area(b), pigment.rect(20, 20, 200, 100))
+pigment.fill(mut b, a, pigment.rect(0, 0, 200, 100), pigment.rgb(32, 32, 40))
+pigment.tint(mut b, a, pigment.rect(10, 10, 50, 50), pigment.hex("#5294e280")?)
+pigment.end_bitmap(take b)
+```
 
 ## What it promises
 
 - **Exact pixels.** Every operation is integer arithmetic with one stated rounding rule, so the compiler, the compiler's
-  checked machine and the interpreter give the same pixels on every host. [docs/PIXELS.md](docs/PIXELS.md) has the rules.
+  checked machine and the interpreter give the same pixels. [docs/PIXELS.md](docs/PIXELS.md) has the rules.
 - **One small unsafe module.** `rows/` is the only place with raw memory. It checks every range before it touches it, and
   it goes away when the language can lend a window onto a list.
 - **Tests first.** Every row was committed failing before the code that turns it green.
@@ -23,6 +32,7 @@ python3 -I tools/check-source        # where unsafe code may be, and the formatt
 python3 -I tools/check-rows          # every row, on all three engines
 python3 -I tools/check-vectors       # the row loops still use vector instructions
 python3 -I tools/check-plants        # each planted fault turns its rows red
+python3 -I tools/check-idle          # drawing in tasks leaves nothing awake
 python3 -I tools/bench               # how long each loop takes, for a look and not as a gate
 ```
 
