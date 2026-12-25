@@ -346,6 +346,69 @@ fn during(mut r: pigment.Reader) -> int ! {
     check.close(row)
 }
 
+fn image_got(
+    mut r: pigment.Renderer,
+    id: int,
+    s: pigment.Shared,
+    from: pigment.Layout,
+    part: pigment.Rect,
+) -> int {
+    pigment.fetch_image(mut r, id, s, from, part) else |e| match e {
+        outside => { return 1 },
+        short => { return 2 },
+        io => { return 3 },
+        unknown_image => { return 4 },
+    }
+    0
+}
+
+// Straight into a picture the renderer owns, through more room than the part
+// needs, less than a band needs, and less than one row needs.
+fn image() -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+    unknown_image,
+} {
+    var row = check.row("shared.image")
+    write(W * H * 4 + 400)?
+    let s = pigment.open_shared(PATH, W * H * 4 + 400)?
+    let from = pigment.Layout { at: 0, stride: W * 4, w: W, h: H }
+    let part = pigment.rect(2, 3, 30, 15)
+    for room in [65536, 100, 8] {
+        var r = pigment.renderer_of(room)?
+        var b = pigment.bitmap(W, H, pigment.BGRA)?
+        dirty(mut b)
+        let id = pigment.add_image(mut r, take b)
+        let colour = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
+        check.same(mut row, image_got(mut r, id, s, from, part), 0, room, 0)
+        check.same(mut row, image_got(mut r, colour, s, from, part), 4, room, 1)
+        check.same(mut row, image_got(mut r, id + 9, s, from, part), 4, room, 2)
+        let far = pigment.Layout { at: 404, stride: W * 4, w: W, h: H }
+        check.same(mut row, image_got(mut r, id, s, far, part), 1, room, 3)
+        cut(1000)?
+        check.same(mut row, image_got(mut r, id, s, from, pigment.rect(0, 20, 5, 2)), 2, room, 4)
+        cut(W * H * 4 + 400)?
+        write(W * H * 4 + 400)?
+        let back = pigment.take_image(mut r, id)?
+        for y in 0..H {
+            for x in 0..W {
+                let want = if covers(part, x, y) then at_byte((y * W + x) * 4) else was(x, y)
+                check.same(mut row, pigment.pixel(back, x, y), want, room, y * 100 + x)
+            }
+        }
+        pigment.end_bitmap(take back)
+        pigment.end_renderer(take r)
+    }
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
 // Layouts that cannot be right, and names that are not there.
 fn refused(mut r: pigment.Reader) -> int ! {
     denied,
@@ -417,6 +480,7 @@ fn main() -> !int {
     bad += between(mut r)?
     bad += during(mut r)?
     bad += refused(mut r)?
+    bad += image()?
     pigment.end_reader(take r)
     print("DONE shared")
     if bad == 0 then 0 else 1

@@ -58,3 +58,4 @@ compose.frames
 compose.numbers
 compose.skips
 compose.extremes
+shared.image
