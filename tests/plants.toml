@@ -306,3 +306,73 @@ within = "fn end_shared("
 edits = [["rows.end_file(take s.file)", "scope t {\nregion short {\nlet xs = [1]\nt.spawn(fn() {\nprint(\"{xs.len}\")\n})\n}\n}\nrows.end_file(take s.file)"]]
 gate = "source"
 red = ["has a region beside its tasks"]
+
+[[plant]]
+name = "draw what an opaque layer hides after it"
+file = "compose.lu"
+within = "pub fn compose("
+edits = [["steps[steps.len - 1 - i]", "steps[i]"]]
+red = ["compose.scenes", "compose.frames"]
+
+[[plant]]
+name = "believe that a faded layer hides what is under it"
+file = "compose.lu"
+within = "fn plan("
+edits = [["if alpha == 255 {", "if true {"]]
+red = ["compose.scenes", "compose.skips"]
+
+[[plant]]
+name = "draw what cannot be seen"
+file = "compose.lu"
+within = "fn plan("
+edits = [["if alpha == 255 {", "if false {"]]
+red = ["compose.skips"]
+
+[[plant]]
+name = "blend twice where two pieces of damage overlap"
+file = "compose.lu"
+within = "fn apart_pieces("
+edits = [["for i in 0..out.len {", "for i in 0..0 {"]]
+red = ["compose.skips"]
+
+[[plant]]
+name = "make the whole output again and not only the damage"
+file = "compose.lu"
+within = "fn apart_pieces("
+edits = [["meet(d, rect(0, 0, w, h))", "rect(0, 0, w, h)"]]
+red = ["compose.scenes", "compose.skips"]
+
+[[plant]]
+name = "forget the rectangles that are to be read as opaque"
+file = "compose.lu"
+within = "fn run("
+edits = [["let from = if s.opaque then OPAQUE as u32 else 0", "let from: u32 = 0"]]
+red = ["compose.scenes"]
+
+[[plant]]
+name = "lose a strip beside a hole"
+file = "area.lu"
+within = "fn without("
+edits = [["m.x - a.x, m.h", "m.x - a.x - 1, m.h"]]
+red = ["compose.scenes", "compose.frames", "compose.skips"]
+
+[[plant]]
+name = "find out about a wrong picture after drawing"
+file = "compose.lu"
+within = "pub fn compose("
+edits = [["if find(r, layers[i].image) < 0 then return unknown_image", ""]]
+red = ["compose.numbers"]
+
+[[plant]]
+name = "give a number out again"
+file = "compose.lu"
+within = "fn put_in("
+edits = [["r.last += 1", "r.last = r.images.len + 1"]]
+red = ["compose.numbers"]
+
+[[plant]]
+name = "fetch into a picture that is one colour"
+file = "compose.lu"
+within = "pub fn fetch_image("
+edits = [["|| r.images[i].solid", ""]]
+red = ["shared.image"]
