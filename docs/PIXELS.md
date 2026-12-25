@@ -36,6 +36,19 @@ For each channel, alpha included:
 
 So a source with alpha 0 and colour 0 changes nothing, alpha 255 replaces, and an opaque destination stays opaque.
 
+**Round corners.** Each pixel has 256 by 256 sample points, at odd multiples of 1/512 pixel. In a corner of radius r a
+sample is inside if its distance from the arc's centre is at most r. With n samples inside, the coverage is
+
+    M = floor((2 * 255 * n + 65536) / 131072)
+
+Elsewhere it is 0 or 255. The radius used is the least of the one given, half the width and half the height, rounded down.
+An outline's coverage is that of the shape less that of the shape inside it, which is moved in by the thickness on every
+side and has a radius smaller by the thickness, or none.
+
+**Layers.** A layer's pixel is first read as opaque where that was asked for, then scaled by the layer's alpha, then by
+the coverage of the shape it is cut to, and then put over what is there. Where its hole covers a pixel fully (255) the
+layer is not drawn; where the hole covers it in part, it is drawn as if there were no hole.
+
 **Colour greater than alpha.** Such a pixel is not valid, but memory shared with another program can hold one. The
 addition in "source over destination" is the 32-bit sum of the two whole pixels, modulo 2^32. For valid pixels no channel
 can overflow, so that is the same as adding channel by channel. For others the answer is defined, looks wrong, and stays
