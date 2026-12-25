@@ -1,0 +1,58 @@
+//! Rectangles and areas: plain numbers that say where to draw. An area is how
+//! a caller names a part of a bitmap; it holds no pixels.
+
+const HIGH: int = 9223372036854775807
+
+const LOW: int = -9223372036854775807 - 1
+
+/// A rectangle of pixels. One with no width or height, or a negative one,
+/// is empty and draws nothing.
+pub struct Rect {
+    pub x: int,
+    pub y: int,
+    pub w: int,
+    pub h: int,
+}
+
+/// A place to draw in: a corner that positions count from, and a clip that
+/// nothing is drawn outside of. The clip is in the bitmap's own pixels.
+pub struct Area {
+    left: int,
+    top: int,
+    clip: Rect,
+}
+
+/// A rectangle, by position and size.
+pub fn rect(x: int, y: int, w: int, h: int) -> Rect {
+    Rect { x: x, y: y, w: w, h: h }
+}
+
+/// Whether the rectangle holds no pixel.
+pub fn is_empty(r: Rect) -> bool {
+    true
+}
+
+/// Whether the pixel is inside.
+pub fn contains(r: Rect, x: int, y: int) -> bool {
+    false
+}
+
+/// The part two rectangles share; if none, a rectangle of zeros.
+pub fn meet(a: Rect, b: Rect) -> Rect {
+    rect(0, 0, 0, 0)
+}
+
+/// All of a bitmap.
+pub fn area(b: Bitmap) -> Area {
+    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+}
+
+/// The part of `a` that `r` covers, with positions counted from r's corner.
+pub fn inside(a: Area, r: Rect) -> Area {
+    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+}
+
+/// The part of `a` that `r` covers, with positions counted as before.
+pub fn clipped(a: Area, r: Rect) -> Area {
+    Area { left: 0, top: 0, clip: rect(0, 0, 0, 0) }
+}

@@ -1,0 +1,82 @@
+//! Pictures in memory. A bitmap owns its pixels and a mask owns its coverage.
+//! End each one; and never `copy` one, since that copies the name of the
+//! memory and not the pixels. `clone` copies the pixels.
+
+use pigment.rows
+
+/// Colour with alpha; colour channels already multiplied by it.
+pub const BGRA: int = 0
+
+/// Opaque colour.
+pub const BGRX: int = 1
+
+const LARGEST: int = 32768
+
+/// Why a bitmap or a mask was not made.
+pub error BitmapError = {bad_size, bad_format, no_memory}
+
+/// A picture.
+pub struct Bitmap {
+    px: rows.Pixels,
+    w: int,
+    h: int,
+    format: int,
+}
+
+/// Coverage: how much of each pixel a shape covers, 0 to 255.
+pub struct Mask {
+    cov: rows.Coverage,
+    w: int,
+    h: int,
+}
+
+/// A bitmap of up to 32768 pixels a side: clear if it has alpha, else black.
+pub fn bitmap(w: int, h: int, format: int) -> Bitmap ! BitmapError {
+    no_memory
+}
+
+/// Give the bitmap's memory back.
+pub fn end_bitmap(take b: Bitmap) {
+    rows.end_pixels(take b.px)
+}
+
+/// A second bitmap with the same pixels.
+pub fn clone(b: Bitmap) -> Bitmap ! BitmapError {
+    no_memory
+}
+
+/// Pixels across.
+pub fn width(b: Bitmap) -> int {
+    b.w
+}
+
+/// Pixels down.
+pub fn height(b: Bitmap) -> int {
+    b.h
+}
+
+/// One pixel, which must exist: 0xAARRGGBB, multiplied by alpha.
+pub fn pixel(b: Bitmap, x: int, y: int) -> int {
+    0
+}
+
+// For tests: store any 32 bits at all, as another program might.
+pub(pkg) fn poke(mut b: Bitmap, x: int, y: int, word: int) {}
+
+/// A mask of up to 32768 pixels a side, covering nothing.
+pub fn mask(w: int, h: int) -> Mask ! BitmapError {
+    no_memory
+}
+
+/// Give the mask's memory back.
+pub fn end_mask(take m: Mask) {
+    rows.end_coverage(take m.cov)
+}
+
+/// One pixel's coverage. The pixel must exist.
+pub fn coverage(m: Mask, x: int, y: int) -> int {
+    0
+}
+
+/// Store the same coverage in every pixel of `r` that exists.
+pub fn cover(mut m: Mask, r: Rect, value: int) {}

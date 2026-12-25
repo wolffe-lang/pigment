@@ -13,7 +13,7 @@ name, and this is the form all three engines accept.
 
 tests/rows.txt lists every row that must be there. A row that is missing, listed twice, unknown or failing
 is a failure, and so is any difference between what two engines print. The refusal cases are found in
-tests/refusals/main.lu; each must end in an assertion on every engine.
+tests/refusals (the row loops) and tests/misuse (drawing); each must end in an assertion on every engine.
 """
 import argparse
 import collections
@@ -27,7 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw")
+REFUSALS = ("refusals", "misuse")
 SECONDS = 300
 
 
@@ -108,7 +109,7 @@ def rows(tree, work, engines, only, quiet):
     failures = []
     listed = [x for x in (ROOT / "tests/rows.txt").read_text().split("\n") if x and x[0] != "#"]
     homes = {}
-    for family in (*FAMILIES, "refusals"):
+    for family in (*FAMILIES, *REFUSALS):
         if only and family != only:
             continue
         homes[family] = stage(tree, work, family)
@@ -132,11 +133,16 @@ def rows(tree, work, engines, only, quiet):
             if not quiet:
                 print(out, end="")
         checked += len(wanted)
-    cases = re.findall(r'^        "([\w.]+)" =>', (ROOT / "tests/refusals/main.lu").read_text(), re.M)
-    if "refusals" in homes:
+    for family in REFUSALS:
+        if family not in homes:
+            continue
+        text = (ROOT / "tests" / family / "main.lu").read_text()
+        cases = re.findall(r'^        "([\w.]+)" =>', text, re.M)
+        if len(cases) < 5:
+            failures.append(f"{family}: only {len(cases)} cases were found")
         for engine in engines:
             for case in ["none", *cases]:
-                out, end = observe(engine, homes["refusals"], [case])
+                out, end = observe(engine, homes[family], [case])
                 want = ("trap assert", f"CASE {case}\n")
                 if case == "none":
                     want = ("exit 0", "CASE none\nSURVIVED none\n")

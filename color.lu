@@ -1,0 +1,27 @@
+//! Colours. They are given as people write them and kept multiplied by alpha.
+
+/// A colour ready to draw with.
+pub struct Color {
+    word: int,
+}
+
+/// An opaque colour from red, green and blue, 0 to 255 each.
+pub fn rgb(r: int, g: int, b: int) -> Color {
+    rgba(r, g, b, 255)
+}
+
+/// A colour from red, green, blue and alpha, 0 to 255 each. The colour is not
+/// multiplied by alpha; this does it.
+pub fn rgba(r: int, g: int, b: int, a: int) -> Color {
+    Color { word: 0 }
+}
+
+/// A colour from `#rgb`, `#rrggbb` or `#rrggbbaa`, in either case.
+pub fn hex(text: str) -> Color ! {bad_color} {
+    bad_color
+}
+
+/// The pixel the colour is stored as: 0xAARRGGBB, multiplied by alpha.
+pub fn word_of(c: Color) -> int {
+    c.word
+}

@@ -1,0 +1,69 @@
+//! Colours, from numbers and from text.
+
+use check
+use pigment
+use reference
+
+fn numbers(full: bool) -> int {
+    var r = check.row("color.rgba")
+    for a in 0..256 {
+        if !full && a % 51 != 0 && a != 1 && a != 128 {
+            continue
+        }
+        for v in 0..256 {
+            let w = 255 - v
+            let want = reference.pixel(
+                a,
+                reference.q(v * a),
+                reference.q(w * a),
+                reference.q(v / 2 * a),
+            )
+            check.same(mut r, pigment.word_of(pigment.rgba(v, w, v / 2, a)), want, a, v)
+        }
+    }
+    check.same(mut r, pigment.word_of(pigment.rgb(1, 2, 3)), 4278256131, 0, 0)
+    check.close(r)
+}
+
+fn read(text: str) -> int {
+    let c = pigment.hex(text) else return -1
+    pigment.word_of(c)
+}
+
+fn text() -> int {
+    var r = check.row("color.hex")
+    // Half-covered white is 0x80 in every channel; 0x40 of 0x80 is 32.1.
+    check.same(mut r, read("#fff"), 4294967295, 0, 0)
+    check.same(mut r, read("#1a2"), 0xff11aa22, 1, 0)
+    check.same(mut r, read("#5294e2"), 0xff5294e2, 2, 0)
+    check.same(mut r, read("#5294E2"), 0xff5294e2, 3, 0)
+    check.same(mut r, read("#ffffff80"), 0x80808080, 4, 0)
+    check.same(mut r, read("#40000080"), 0x80200000, 5, 0)
+    check.same(mut r, read("#12345600"), 0, 6, 0)
+    var i: int = 0
+    for bad in [
+        "",
+        "#",
+        "fff",
+        "#ff",
+        "#ffff",
+        "#fffff",
+        "#fffffff",
+        "#ggg",
+        "# ff",
+        "#fffffffff",
+        "#ff\u{e9}f",
+        "#-12",
+    ] {
+        check.same(mut r, read(bad), -1, 100, i)
+        i += 1
+    }
+    check.close(r)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let bad = numbers(full) + text()
+    print("DONE color")
+    if bad == 0 then 0 else 1
+}

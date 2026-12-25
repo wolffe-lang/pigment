@@ -1,0 +1,383 @@
+//! Drawing, judged pixel by pixel. For each pixel of the destination this asks
+//! whether it is inside every rectangle that limits the call, and where its
+//! source lies: no rectangle is ever intersected here.
+
+use check
+use pigment
+use reference
+
+const W: int = 13
+
+const H: int = 9
+
+const SW: int = 11
+
+const SH: int = 7
+
+const KINDS: int = 8
+
+const HIGH: int = 9223372036854775807
+
+struct Set {
+    dst: pigment.Bitmap,
+    src: pigment.Bitmap,
+    m: pigment.Mask,
+    was: List[int],
+    from: List[int],
+    cov: List[int],
+    opaque: bool,
+    opaque_src: bool,
+}
+
+struct Call {
+    kind: int,
+    x: int,
+    y: int,
+    r: pigment.Rect,
+    thick: int,
+    alpha: int,
+    dx: int,
+    dy: int,
+    c: pigment.Color,
+}
+
+fn set(format: int, format_src: int) -> Set ! pigment.BitmapError {
+    let d = pigment.bitmap(W, H, format)?
+    let s = pigment.bitmap(SW, SH, format_src)?
+    let m = pigment.mask(SW, SH)?
+    Set {
+        dst: d,
+        src: s,
+        m: m,
+        was: List[int](),
+        from: List[int](),
+        cov: List[int](),
+        opaque: format == pigment.BGRX,
+        opaque_src: format_src == pigment.BGRX,
+    }
+}
+
+fn finish(take s: Set) {
+    pigment.end_bitmap(take s.dst)
+    pigment.end_bitmap(take s.src)
+    pigment.end_mask(take s.m)
+}
+
+fn deal(mut s: Set, mut seed: int) {
+    (mut s.was).reset()
+    (mut s.from).reset()
+    (mut s.cov).reset()
+    for i in 0..W * H {
+        let p = check.word(mut seed)
+        pigment.poke(mut s.dst, i % W, i / W, p)
+        (mut s.was).push(if s.opaque then reference.opaque(p) else p)
+    }
+    for i in 0..SW * SH {
+        let p = check.word(mut seed)
+        let v = check.below(mut seed, 256)
+        pigment.poke(mut s.src, i % SW, i / SW, p)
+        pigment.cover(mut s.m, pigment.rect(i % SW, i / SW, 1, 1), v)
+        (mut s.from).push(if s.opaque_src then reference.opaque(p) else p)
+        (mut s.cov).push(v)
+    }
+}
+
+fn name(kind: int) -> str {
+    match kind {
+        0 => "draw.fill",
+        1 => "draw.tint",
+        2 => "draw.outline",
+        3 => "draw.blit",
+        4 => "draw.over",
+        5 => "draw.over_faded",
+        6 => "draw.stamp",
+        _ => "draw.shift",
+    }
+}
+
+fn act(mut s: Set, a: pigment.Area, c: Call) {
+    match c.kind {
+        0 => pigment.fill(mut s.dst, a, c.r, c.c),
+        1 => pigment.tint(mut s.dst, a, c.r, c.c),
+        2 => pigment.outline(mut s.dst, a, c.r, c.thick, c.c),
+        3 => pigment.blit(mut s.dst, a, c.x, c.y, s.src, c.r),
+        4 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, 255),
+        5 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, c.alpha),
+        6 => pigment.stamp(mut s.dst, a, c.x, c.y, s.m, c.r, c.c),
+        _ => pigment.shift(mut s.dst, a, c.r, c.dx, c.dy),
+    }
+}
+
+fn hit(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+// Whether the bitmap's pixel is inside both rectangles; the second one counts
+// from the first one's corner.
+fn allowed(one: pigment.Rect, two: pigment.Rect, x: int, y: int) -> bool {
+    x >= 0 && x < W && y >= 0 && y < H && hit(one, x, y) && hit(two, x - one.x, y - one.y)
+}
+
+// What the pixel at x, y must be after the call, positions counting from ox, oy.
+fn want(
+    s: Set,
+    c: Call,
+    one: pigment.Rect,
+    two: pigment.Rect,
+    ox: int,
+    oy: int,
+    x: int,
+    y: int,
+) -> int {
+    let was = s.was[y * W + x]
+    if !allowed(one, two, x, y) then return was
+    let lx = x - ox
+    let ly = y - oy
+    let word = pigment.word_of(c.c)
+    let sx = lx - c.x + c.r.x
+    let sy = ly - c.y + c.r.y
+    if c.kind >= 3 && c.kind <= 6 {
+        if !hit(c.r, sx, sy) || sx < 0 || sx >= SW || sy < 0 || sy >= SH then return was
+    }
+    let out = match c.kind {
+        0 => if hit(c.r, lx, ly) then word else was,
+        1 => if hit(c.r, lx, ly) then reference.over(word, was) else was,
+        2 => {
+            let edge = lx < c.r.x + c.thick ||
+                lx >= c.r.x + c.r.w - c.thick ||
+                ly < c.r.y + c.thick ||
+                ly >= c.r.y + c.r.h - c.thick
+            if hit(c.r, lx, ly) && edge then word else was
+        },
+        3 => s.from[sy * SW + sx],
+        4 => reference.over(s.from[sy * SW + sx], was),
+        5 => reference.over(reference.scaled(s.from[sy * SW + sx], c.alpha), was),
+        6 => reference.over(reference.scaled(word, s.cov[sy * SW + sx]), was),
+        _ => {
+            let bx = x - c.dx
+            let by = y - c.dy
+            if hit(c.r, lx - c.dx, ly - c.dy) && allowed(one, two, bx, by) {
+                s.was[by * W + bx]
+            } else {
+                was
+            }
+        },
+    }
+    if s.opaque then reference.opaque(out) else out
+}
+
+fn some(mut seed: int, room: int) -> pigment.Rect {
+    let x = check.below(mut seed, 9) - 3
+    let y = check.below(mut seed, 9) - 3
+    let w = check.below(mut seed, room) - 1
+    let h = check.below(mut seed, room) - 1
+    pigment.rect(x, y, w, h)
+}
+
+fn call(kind: int, mut seed: int) -> Call {
+    let r = some(mut seed, 14)
+    let x = check.below(mut seed, 16) - 5
+    let y = check.below(mut seed, 12) - 5
+    let thick = check.below(mut seed, 5) - 1
+    let pick = check.below(mut seed, 4)
+    let any = check.below(mut seed, 256)
+    let alpha: int = match pick {
+        0 => 0,
+        1 => 255,
+        _ => any,
+    }
+    let red = check.below(mut seed, 256)
+    let c = pigment.rgba(red, 255 - red, red / 3, alpha)
+    let dx = check.below(mut seed, 9) - 4
+    let dy = check.below(mut seed, 7) - 3
+    Call { kind: kind, x: x, y: y, r: r, thick: thick, alpha: any, dx: dx, dy: dy, c: c }
+}
+
+fn compare(
+    mut r: check.Row,
+    s: Set,
+    c: Call,
+    one: pigment.Rect,
+    two: pigment.Rect,
+    ox: int,
+    oy: int,
+    case: int,
+) {
+    for y in 0..H {
+        for x in 0..W {
+            check.same(
+                mut r,
+                pigment.pixel(s.dst, x, y),
+                want(s, c, one, two, ox, oy, x, y),
+                case,
+                y * 100 + x,
+            )
+        }
+    }
+}
+
+// Generated calls in generated areas, two deep, for every pair of formats.
+fn generated(full: bool) -> int ! pigment.BitmapError {
+    var bad: int = 0
+    var seed: int = 20261225
+    let rounds = if full then 400 else 2
+    for kind in 0..KINDS {
+        var r = check.row(name(kind))
+        for pair in 0..4 {
+            var s = set(pair % 2, pair / 2)?
+            for case in 0..rounds {
+                deal(mut s, mut seed)
+                let c = call(kind, mut seed)
+                let one = some(mut seed, 18)
+                let two = some(mut seed, 18)
+                let outer = pigment.inside(pigment.area(s.dst), one)
+                if case % 2 == 0 {
+                    act(mut s, pigment.inside(outer, two), c)
+                    compare(mut r, s, c, one, two, one.x + two.x, one.y + two.y, case)
+                } else {
+                    act(mut s, pigment.clipped(outer, two), c)
+                    compare(mut r, s, c, one, two, one.x, one.y, case)
+                }
+            }
+            finish(take s)
+        }
+        bad += check.close(r)
+    }
+    bad
+}
+
+// The same source at every place around the bitmap: outside, half outside,
+// and flush with each side and corner.
+fn edges(full: bool) -> int ! pigment.BitmapError {
+    var r = check.row("draw.edges")
+    var seed: int = 7
+    var s = set(pigment.BGRA, pigment.BGRA)?
+    let all = pigment.rect(0, 0, W, H)
+    for kind in 0..KINDS {
+        for place in 0..49 {
+            if !full && place % 7 != kind {
+                continue
+            }
+            deal(mut s, mut seed)
+            let px = [-SW, 1 - SW, -4, 0, W - SW, W - 1, W][place % 7]
+            let py = [-SH, 1 - SH, -3, 0, H - SH, H - 1, H][place / 7]
+            let r0 = if kind < 3 {
+                pigment.rect(px, py, SW, SH)
+            } else {
+                pigment.rect(0, 0, SW, SH)
+            }
+            let ink = pigment.rgba(200, 100, 50, 180)
+            let c = Call {
+                kind: kind,
+                x: px,
+                y: py,
+                r: r0,
+                thick: 2,
+                alpha: 99,
+                dx: px,
+                dy: py,
+                c: ink,
+            }
+            act(mut s, pigment.area(s.dst), c)
+            compare(mut r, s, c, all, all, 0, 0, kind * 100 + place)
+        }
+    }
+    finish(take s)
+    check.close(r)
+}
+
+// Numbers from the ends of the range draw nothing and stop nothing, except
+// where a rectangle really does reach the bitmap.
+fn extremes() -> int ! pigment.BitmapError {
+    var r = check.row("draw.extremes")
+    var seed: int = 11
+    var s = set(pigment.BGRA, pigment.BGRA)?
+    let low = -HIGH - 1
+    let ink = pigment.rgb(1, 2, 3)
+    let part = pigment.rect(0, 0, SW, SH)
+    deal(mut s, mut seed)
+    let a = pigment.area(s.dst)
+    for v in [low, low + 1, -HIGH / 2, HIGH / 2, HIGH - 1, HIGH] {
+        for w in [low, -1, 0, 1, HIGH] {
+            // From far left, HIGH pixels end just short of the bitmap.
+            if v == -HIGH / 2 && w == HIGH {
+                continue
+            }
+            let far = pigment.rect(v, 0, w, H)
+            pigment.fill(mut s.dst, a, far, ink)
+            pigment.tint(mut s.dst, a, far, ink)
+            pigment.outline(mut s.dst, a, far, 3, ink)
+            pigment.outline(mut s.dst, a, far, HIGH, ink)
+            pigment.shift(mut s.dst, a, far, 1, 1)
+            pigment.blit(mut s.dst, a, 0, 0, s.src, far)
+            pigment.fill(mut s.dst, pigment.inside(a, far), pigment.rect(-v, 0, W, H), ink)
+            pigment.fill(
+                mut s.dst,
+                pigment.inside(pigment.inside(a, far), pigment.rect(0 - (v + 1), 0, HIGH, H)),
+                pigment.rect(0, 0, W, H),
+                ink,
+            )
+        }
+        pigment.blit(mut s.dst, a, v, 0, s.src, part)
+        pigment.over(mut s.dst, a, 0, v, s.src, part, 200)
+        pigment.stamp(mut s.dst, a, v, v, s.m, part, ink)
+        pigment.shift(mut s.dst, a, pigment.rect(0, 0, W, H), v, 0)
+        pigment.shift(mut s.dst, a, pigment.rect(0, 0, W, H), 0, v)
+        // A source part that starts far to the left of the source.
+        pigment.blit(mut s.dst, a, low, 0, s.src, pigment.rect(v, 0, HIGH, SH))
+    }
+    for i in 0..W * H {
+        check.same(mut r, pigment.pixel(s.dst, i % W, i / W), s.was[i], 0, i)
+    }
+    pigment.fill(mut s.dst, a, pigment.rect(-5, -HIGH / 2, HIGH, HIGH), ink)
+    for i in 0..W * H {
+        check.same(mut r, pigment.pixel(s.dst, i % W, i / W), pigment.word_of(ink), 1, i)
+    }
+    finish(take s)
+    check.close(r)
+}
+
+// What is wholly transparent changes nothing, however often it is drawn.
+fn transparent(full: bool) -> int ! pigment.BitmapError {
+    var r = check.row("draw.transparent")
+    var seed: int = 13
+    var s = set(pigment.BGRA, pigment.BGRA)?
+    deal(mut s, mut seed)
+    let clear = pigment.bitmap(SW, SH, pigment.BGRA)?
+    let empty = pigment.mask(SW, SH)?
+    let a = pigment.area(s.dst)
+    let part = pigment.rect(0, 0, SW, SH)
+    for _ in 0..(if full then 1000 else 3) {
+        pigment.over(mut s.dst, a, 1, 1, clear, part, 255)
+        pigment.over(mut s.dst, a, 1, 1, clear, part, 77)
+        pigment.over(mut s.dst, a, 1, 1, s.src, part, 0)
+        pigment.tint(mut s.dst, a, pigment.rect(0, 0, W, H), pigment.rgba(9, 9, 9, 0))
+        pigment.stamp(mut s.dst, a, 1, 1, empty, part, pigment.rgb(9, 9, 9))
+    }
+    for i in 0..W * H {
+        check.same(mut r, pigment.pixel(s.dst, i % W, i / W), s.was[i], 0, i)
+    }
+    // Something must be able to change it, or the row shows nothing.
+    pigment.over(mut s.dst, a, 0, 0, s.src, part, 255)
+    var changed: int = 0
+    for i in 0..W * H {
+        if pigment.pixel(s.dst, i % W, i / W) != s.was[i] {
+            changed += 1
+        }
+    }
+    check.same(mut r, if changed > 20 then 1 else 0, 1, 1, changed)
+    pigment.end_bitmap(take clear)
+    pigment.end_mask(take empty)
+    finish(take s)
+    check.close(r)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let one = generated(full)?
+    let two = edges(full)?
+    let three = extremes()?
+    let four = transparent(full)?
+    print("DONE draw")
+    if one + two + three + four == 0 then 0 else 1
+}

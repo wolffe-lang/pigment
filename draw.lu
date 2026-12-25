@@ -1,0 +1,26 @@
+//! Drawing into a bitmap. Positions count from the area's corner. Nothing here
+//! can fail: what lies outside the area or the source is not drawn, for any
+//! numbers at all.
+
+/// Store a colour in every pixel of `r`, its alpha too.
+pub fn fill(mut dst: Bitmap, a: Area, r: Rect, c: Color) {}
+
+/// Blend a colour over every pixel of `r`.
+pub fn tint(mut dst: Bitmap, a: Area, r: Rect, c: Color) {}
+
+/// Store a colour in a frame `thick` pixels wide just inside `r`.
+pub fn outline(mut dst: Bitmap, a: Area, r: Rect, thick: int, c: Color) {}
+
+/// Store the pixels of `part` of `src` with their corner at x, y. Onto an
+/// opaque bitmap they land as they look over black.
+pub fn blit(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect) {}
+
+/// Blend `part` of `src` over the bitmap, faded by `alpha`, 0 to 255.
+pub fn over(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect, alpha: int) {}
+
+/// Blend a colour over the bitmap through `part` of a mask.
+pub fn stamp(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, c: Color) {}
+
+/// Move the pixels of `r` by dx, dy. Only pixels that start and end inside the
+/// area move; the pixels they leave keep what they had.
+pub fn shift(mut dst: Bitmap, a: Area, r: Rect, dx: int, dy: int) {}

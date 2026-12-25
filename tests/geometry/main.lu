@@ -1,0 +1,95 @@
+//! Rectangles, judged pixel by pixel: a point is in the shared part exactly
+//! when it is in both.
+
+use check
+use pigment
+
+const HIGH: int = 9223372036854775807
+
+fn in_rect(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+fn some(mut seed: int) -> pigment.Rect {
+    let x = check.below(mut seed, 9) - 2
+    let y = check.below(mut seed, 9) - 2
+    let w = check.below(mut seed, 8) - 1
+    let h = check.below(mut seed, 8) - 1
+    pigment.rect(x, y, w, h)
+}
+
+fn yes(b: bool) -> int {
+    if b then 1 else 0
+}
+
+fn points(full: bool) -> int {
+    var c = check.row("geometry.contains")
+    var m = check.row("geometry.meet")
+    var e = check.row("geometry.is_empty")
+    var seed: int = 20261225
+    for case in 0..(if full then 2000 else 40) {
+        let a = some(mut seed)
+        let b = some(mut seed)
+        let both = pigment.meet(a, b)
+        var count: int = 0
+        for y in -3..14 {
+            for x in -3..14 {
+                let ia = in_rect(a, x, y)
+                check.same(mut c, yes(pigment.contains(a, x, y)), yes(ia), x, y)
+                check.same(
+                    mut m,
+                    yes(in_rect(both, x, y)),
+                    yes(ia && in_rect(b, x, y)),
+                    case,
+                    y * 100 + x,
+                )
+                if ia {
+                    count += 1
+                }
+            }
+        }
+        check.same(mut e, yes(pigment.is_empty(a)), yes(count == 0), case, count)
+    }
+    let one = check.close(c)
+    let two = check.close(m)
+    let three = check.close(e)
+    one + two + three
+}
+
+fn is(mut r: check.Row, got: pigment.Rect, x: int, y: int, w: int, h: int, case: int) {
+    check.same(mut r, got.x, x, case, 0)
+    check.same(mut r, got.y, y, case, 1)
+    check.same(mut r, got.w, w, case, 2)
+    check.same(mut r, got.h, h, case, 3)
+}
+
+// Numbers at the ends of the range: no overflow, and the right answer.
+fn extremes() -> int {
+    var r = check.row("geometry.extremes")
+    let low = -HIGH - 1
+    let screen = pigment.rect(0, 0, 100, 50)
+    is(mut r, pigment.meet(screen, pigment.rect(-5, -5, HIGH, HIGH)), 0, 0, 100, 50, 1)
+    is(mut r, pigment.meet(screen, pigment.rect(90, 40, HIGH, HIGH)), 90, 40, 10, 10, 2)
+    is(mut r, pigment.meet(screen, pigment.rect(low, low, HIGH, HIGH)), 0, 0, 0, 0, 3)
+    is(mut r, pigment.meet(screen, pigment.rect(HIGH, 0, HIGH, 1)), 0, 0, 0, 0, 4)
+    is(mut r, pigment.meet(screen, pigment.rect(0, 0, low, 5)), 0, 0, 0, 0, 5)
+    is(
+        mut r,
+        pigment.meet(pigment.rect(HIGH - 3, 0, HIGH, 9), pigment.rect(HIGH - 2, 0, 1, 9)),
+        HIGH - 2,
+        0,
+        1,
+        9,
+        6,
+    )
+    check.same(mut r, yes(pigment.contains(pigment.rect(HIGH - 1, 0, 9, 1), HIGH - 1, 0)), 1, 7, 0)
+    check.same(mut r, yes(pigment.contains(pigment.rect(low, low, HIGH, HIGH), 0, 0)), 0, 8, 0)
+    check.close(r)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let bad = points(full) + extremes()
+    print("DONE geometry")
+    if bad == 0 then 0 else 1
+}

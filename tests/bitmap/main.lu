@@ -1,0 +1,116 @@
+//! Making bitmaps and masks, and reading them back.
+
+use check
+use pigment
+
+// 0 made, 1 bad_size, 2 bad_format, 3 no_memory
+fn made(w: int, h: int, format: int) -> int {
+    let b = pigment.bitmap(w, h, format) else |e| match e {
+        bad_size => { return 1 },
+        bad_format => { return 2 },
+        no_memory => { return 3 },
+    }
+    pigment.end_bitmap(take b)
+    0
+}
+
+fn mask_made(w: int, h: int) -> int {
+    let m = pigment.mask(w, h) else |e| match e {
+        bad_size => { return 1 },
+        bad_format => { return 2 },
+        no_memory => { return 3 },
+    }
+    pigment.end_mask(take m)
+    0
+}
+
+fn sizes() -> int {
+    var r = check.row("bitmap.sizes")
+    check.same(mut r, made(1, 1, pigment.BGRA), 0, 0, 0)
+    check.same(mut r, made(0, 0, pigment.BGRX), 0, 1, 0)
+    check.same(mut r, made(0, 9, pigment.BGRA), 0, 2, 0)
+    check.same(mut r, made(32768, 1, pigment.BGRA), 0, 3, 0)
+    check.same(mut r, made(32769, 1, pigment.BGRA), 1, 4, 0)
+    check.same(mut r, made(1, 32769, pigment.BGRA), 1, 5, 0)
+    check.same(mut r, made(-1, 4, pigment.BGRA), 1, 6, 0)
+    check.same(mut r, made(4, -1, pigment.BGRA), 1, 7, 0)
+    check.same(mut r, made(4, 4, 2), 2, 8, 0)
+    check.same(mut r, made(4, 4, -1), 2, 9, 0)
+    check.same(mut r, mask_made(3, 0), 0, 10, 0)
+    check.same(mut r, mask_made(1, 32768), 0, 11, 0)
+    check.same(mut r, mask_made(32769, 1), 1, 12, 0)
+    check.same(mut r, mask_made(1, -1), 1, 13, 0)
+    check.close(r)
+}
+
+fn contents() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.contents")
+    var b = pigment.bitmap(5, 3, pigment.BGRA)?
+    var x = pigment.bitmap(5, 3, pigment.BGRX)?
+    check.same(mut r, pigment.width(b), 5, 0, 0)
+    check.same(mut r, pigment.height(b), 3, 0, 1)
+    for i in 0..15 {
+        check.same(mut r, pigment.pixel(b, i % 5, i / 5), 0, 1, i)
+        check.same(mut r, pigment.pixel(x, i % 5, i / 5), 0xff000000, 2, i)
+        pigment.poke(mut b, i % 5, i / 5, i * 1000)
+        pigment.poke(mut x, i % 5, i / 5, i * 1000)
+    }
+    for i in 0..15 {
+        check.same(mut r, pigment.pixel(b, i % 5, i / 5), i * 1000, 3, i)
+        // The unused byte of an opaque bitmap reads as 255 whatever it holds.
+        check.same(mut r, pigment.pixel(x, i % 5, i / 5), 0xff000000 + i * 1000, 4, i)
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_bitmap(take x)
+    check.close(r)
+}
+
+fn cloned() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.clone")
+    var b = pigment.bitmap(4, 2, pigment.BGRA)?
+    for i in 0..8 {
+        pigment.poke(mut b, i % 4, i / 4, i + 7)
+    }
+    var c = pigment.clone(b)?
+    pigment.poke(mut b, 0, 0, 99)
+    pigment.poke(mut c, 3, 1, 55)
+    check.same(mut r, pigment.pixel(b, 0, 0), 99, 0, 0)
+    check.same(mut r, pigment.pixel(c, 0, 0), 7, 1, 0)
+    check.same(mut r, pigment.pixel(b, 3, 1), 14, 2, 0)
+    check.same(mut r, pigment.pixel(c, 3, 1), 55, 3, 0)
+    check.same(mut r, pigment.pixel(c, 2, 1), 13, 4, 0)
+    pigment.end_bitmap(take b)
+    pigment.end_bitmap(take c)
+    check.close(r)
+}
+
+fn covered() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.mask")
+    var m = pigment.mask(6, 5)?
+    pigment.cover(mut m, pigment.rect(-2, 1, 5, 3), 200)
+    pigment.cover(mut m, pigment.rect(5, 4, 9223372036854775807, 9), 7)
+    pigment.cover(mut m, pigment.rect(1, 1, 0, 9), 1)
+    for y in 0..5 {
+        for x in 0..6 {
+            let want: int = if x < 3 && y >= 1 && y < 4 {
+                200
+            } else if x == 5 && y == 4 {
+                7
+            } else {
+                0
+            }
+            check.same(mut r, pigment.coverage(m, x, y), want, x, y)
+        }
+    }
+    pigment.end_mask(take m)
+    check.close(r)
+}
+
+fn main() -> !int {
+    let one = sizes()
+    let two = contents()?
+    let three = cloned()?
+    let four = covered()?
+    print("DONE bitmap")
+    if one + two + three + four == 0 then 0 else 1
+}

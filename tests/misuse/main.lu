@@ -1,0 +1,50 @@
+//! Mistakes in a program that draws. Each case must stop it with an assertion.
+
+use pigment
+
+fn main() -> !int {
+    let args = env_args()
+    let which = if args.len > 0 then args[0] else "none"
+    var b = pigment.bitmap(4, 4, pigment.BGRA)?
+    let s = pigment.bitmap(4, 4, pigment.BGRA)?
+    var m = pigment.mask(4, 4)?
+    let a = pigment.area(b)
+    let r = pigment.rect(0, 0, 4, 4)
+    print("CASE {which}")
+    match which {
+        "pixel.right" => {
+            let v = pigment.pixel(b, 4, 0)
+            print("{v}")
+        },
+        "pixel.below" => {
+            let v = pigment.pixel(b, 0, 4)
+            print("{v}")
+        },
+        "pixel.left" => {
+            let v = pigment.pixel(b, -1, 1)
+            print("{v}")
+        },
+        "coverage.right" => {
+            let v = pigment.coverage(m, 4, 0)
+            print("{v}")
+        },
+        "cover.value" => pigment.cover(mut m, r, 256),
+        "cover.value_unseen" => pigment.cover(mut m, pigment.rect(9, 9, 1, 1), -1),
+        "color.high" => {
+            let c = pigment.rgb(256, 0, 0)
+            print("{pigment.word_of(c)}")
+        },
+        "color.low" => {
+            let c = pigment.rgba(0, 0, 0, -1)
+            print("{pigment.word_of(c)}")
+        },
+        "over.alpha" => pigment.over(mut b, a, 0, 0, s, r, 256),
+        "over.alpha_unseen" => pigment.over(mut b, a, 90, 0, s, r, -1),
+        _ => {},
+    }
+    print("SURVIVED {which}")
+    pigment.end_bitmap(take b)
+    pigment.end_bitmap(take s)
+    pigment.end_mask(take m)
+    0
+}
