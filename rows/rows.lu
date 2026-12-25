@@ -1,20 +1,51 @@
 //! The loops, one row at a time. Positions and lengths count pixels. The
 //! functions whose names end in 8 work on coverage.
 
+// The address of pixel `at`, once pixels at .. at + n are known to exist (1).
+fn pixels_at(m: Pixels, at: int, n: int) -> u64 {
+    assert(at >= 0 && n >= 0 && at <= m.len && n <= m.len - at)
+    m.base + (at * 4) as u64
+}
+
+// The same for coverage.
+fn coverage_at(m: Coverage, at: int, n: int) -> u64 {
+    assert(at >= 0 && n >= 0 && at <= m.len && n <= m.len - at)
+    m.base + at as u64
+}
+
 /// Store one pixel.
-pub(pkg) fn put(mut d: Pixels, at: int, word: u32) {}
+#[allow(w1002)]
+pub(pkg) fn put(mut d: Pixels, at: int, word: u32) {
+    let da = pixels_at(d, at, 1)
+    // # Safety: pixels_at checked the pixel (1).
+    unsafe {
+        (da as *u32)[0] = word
+    }
+}
 
 /// Read one pixel.
 pub(pkg) fn peek(s: Pixels, at: int) -> u32 {
-    0
+    let sa = pixels_at(s, at, 1)
+    // # Safety: pixels_at checked the pixel (1).
+    unsafe { (sa as *u32)[0] }
 }
 
 /// Store one byte of coverage.
-pub(pkg) fn put8(mut d: Coverage, at: int, value: int) {}
+#[allow(w1002)]
+pub(pkg) fn put8(mut d: Coverage, at: int, value: int) {
+    let da = coverage_at(d, at, 1)
+    assert(value >= 0 && value <= 255)
+    // # Safety: coverage_at checked the byte (1).
+    unsafe {
+        (da as *u8)[0] = value as u8
+    }
+}
 
 /// Read one byte of coverage.
 pub(pkg) fn peek8(s: Coverage, at: int) -> int {
-    0
+    let sa = coverage_at(s, at, 1)
+    // # Safety: coverage_at checked the byte (1).
+    unsafe { (sa as *u8)[0] as int }
 }
 
 /// Store the same pixel n times.
