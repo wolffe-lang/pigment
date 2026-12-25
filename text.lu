@@ -1,0 +1,39 @@
+//! Text in the console's font: 8 by 16 pixels a character, one character a
+//! code point. There is no shaping and no wrapping here.
+
+use pigment.rows
+
+/// Pixels across a character.
+pub const CELL_W: int = 8
+
+/// Pixels down a character.
+pub const CELL_H: int = 16
+
+/// The console's font, ready to draw with. End it when done.
+pub struct Font {
+    bits: rows.Coverage,
+    // For each run of code points: the first, and the place of its glyph.
+    first: List[int],
+    place: List[int],
+    count: int,
+}
+
+/// Unpack the console's font, about 16 KB. Once is enough for a program.
+pub fn console_font() -> Font ! {no_memory} {
+    let bits = rows.coverage(16)?
+    Font { bits: bits, first: [0], place: [0], count: if GLYPHS.len > RUNS.len then 1 else 0 }
+}
+
+/// Give the font's memory back.
+pub fn end_font(take f: Font) {
+    rows.end_coverage(take f.bits)
+}
+
+/// Draw one character in its cell: the whole cell in `paper`, then the
+/// character in `ink` over it. A code point the font lacks draws as `?`.
+pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {}
+
+/// Draw one line of characters over what is there, and answer its width.
+pub fn text(mut dst: Bitmap, a: Area, x: int, y: int, s: str, f: Font, ink: Color) -> int {
+    0
+}

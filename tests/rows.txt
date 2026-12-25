@@ -16,8 +16,8 @@ rows.over_faded
 rows.over_faded.opaque
 rows.tint
 rows.stamp
-rows.bits
-rows.bits_over
+rows.glyph
+rows.glyph_over
 rows.fill8
 rows.blit8
 rows.invalid
@@ -49,3 +49,7 @@ shared.shortened_between
 shared.shortened_during
 shared.refused
 pieces.cap
+text.cell
+text.line
+text.missing
+text.extremes

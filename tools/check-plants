@@ -43,7 +43,7 @@ def spoil(plant):
 
 def families(red):
     """The programs that print these rows; a name with another first word is a refusal of the row loops."""
-    known = {"rows": "primitives"} | {x: x for x in ("arith", "geometry", "color", "bitmap", "draw", "shared", "pieces")}
+    known = {"rows": "primitives"} | {x: x for x in ("arith", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text")}
     lone = (ROOT / "tests/rows.txt").read_text().split("\n")
     return sorted({known[x.split(".")[0]] if x in lone else "refusals" for x in red})
 

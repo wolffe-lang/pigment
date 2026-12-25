@@ -44,3 +44,10 @@ fn end_shared
 fn reader
 fn end_reader
 fn fetch
+fn cell
+fn text
+fn console_font
+fn end_font
+struct Font
+const CELL_W
+const CELL_H

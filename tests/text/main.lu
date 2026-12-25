@@ -1,0 +1,171 @@
+//! Characters in their cells. tools/check-font judges the shapes; this judges
+//! where they land, what shows through, and what a line is made of. The shape
+//! used here is the character drawn alone, white on black.
+
+use check
+use pigment
+use reference
+
+const W: int = 40
+
+const H: int = 30
+
+fn shape(cp: int, f: pigment.Font) -> List[bool] ! pigment.BitmapError {
+    var b = pigment.bitmap(8, 16, pigment.BGRX)?
+    pigment.cell(
+        mut b,
+        pigment.area(b),
+        0,
+        0,
+        cp,
+        f,
+        pigment.rgb(255, 255, 255),
+        pigment.rgb(0, 0, 0),
+    )
+    var out = List[bool]()
+    for i in 0..128 {
+        (mut out).push(pigment.pixel(b, i % 8, i / 8) == 0xffffffff)
+    }
+    pigment.end_bitmap(take b)
+    out
+}
+
+fn hit(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+fn color(mut seed: int) -> pigment.Color {
+    let a: int = [0, 255, 255, 130][check.below(mut seed, 4)]
+    pigment.rgba(
+        check.below(mut seed, 256),
+        check.below(mut seed, 256),
+        check.below(mut seed, 256),
+        a,
+    )
+}
+
+// Generated characters and lines at generated places in generated areas.
+fn placed(line: bool, full: bool, f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row(if line then "text.line" else "text.cell")
+    var seed: int = if line then 5 else 20261225
+    let some = [65, 103, 0x2588, 0xe9, 0x4e2d, 63]
+    var shapes = List[List[bool]]()
+    for cp in some {
+        let s = shape(cp, f)?
+        (mut shapes).push(copy s)
+    }
+    var changed: int = 0
+    let rounds = if full then 600 else 6
+    for case in 0..rounds {
+        let opaque = case % 2 == 1
+        var b = pigment.bitmap(W, H, case % 2)?
+        var was = List[int]()
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut b, i % W, i / W, p)
+            (mut was).push(if opaque then reference.opaque(p) else p)
+        }
+        let ax = check.below(mut seed, 14) - 4
+        let ay = check.below(mut seed, 14) - 4
+        let aw = 10 + check.below(mut seed, 40)
+        let ah = 8 + check.below(mut seed, 30)
+        let one = pigment.rect(ax, ay, aw, ah)
+        let a = pigment.inside(pigment.area(b), one)
+        let x = check.below(mut seed, 24) - 8
+        let y = check.below(mut seed, 24) - 10
+        let which = check.below(mut seed, 6)
+        let ink = color(mut seed)
+        let paper = color(mut seed)
+        if line {
+            // Six characters of one, two and three bytes, one of them missing.
+            let wide = pigment.text(mut b, a, x, y, "Ag\u{2588}\u{e9}\u{4e2d}?", f, ink)
+            check.same(mut r, wide, 48, case, -1)
+        } else {
+            pigment.cell(mut b, a, x, y, some[which], f, ink, paper)
+        }
+        for py in 0..H {
+            for px in 0..W {
+                let before = was[py * W + px]
+                let cx = px - one.x - x
+                let cy = py - one.y - y
+                let across: int = if line then 48 else 8
+                var want = before
+                if hit(one, px, py) && cx >= 0 && cx < across && cy >= 0 && cy < 16 {
+                    let on = shapes[if line then cx / 8 else which][cy * 8 + cx % 8]
+                    let under = if line then before else pigment.word_of(paper)
+                    want = if on then reference.over(pigment.word_of(ink), under) else under
+                    if opaque {
+                        want = reference.opaque(want)
+                    }
+                }
+                check.same(mut r, pigment.pixel(b, px, py), want, case, py * 100 + px)
+                if want != before {
+                    changed += 1
+                }
+            }
+        }
+        pigment.end_bitmap(take b)
+    }
+    check.same(mut r, if changed > rounds * 10 then 1 else 0, 1, changed, rounds)
+    check.close(r)
+}
+
+// Shapes that must differ, and those that must not.
+fn shapes(f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row("text.missing")
+    let mark = shape(63, f)?
+    let letter = shape(65, f)?
+    let low: int = -9223372036854775807 - 1
+    for cp in [low, -1, 0, 31, 127 + 1, 0x4e2d, 1114112, 9223372036854775807] {
+        let s = shape(cp, f)?
+        for i in 0..128 {
+            check.same(mut r, if s[i] == mark[i] then 1 else 0, 1, cp, i)
+        }
+    }
+    var differ: int = 0
+    var blank: int = 0
+    let space = shape(32, f)?
+    for i in 0..128 {
+        if letter[i] != mark[i] {
+            differ += 1
+        }
+        if space[i] {
+            blank += 1
+        }
+    }
+    check.same(mut r, if differ > 10 then 1 else 0, 1, differ, 0)
+    check.same(mut r, blank, 0, 0, 1)
+    check.close(r)
+}
+
+// Lines from far outside, and the empty one.
+fn extremes(f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row("text.extremes")
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    let a = pigment.area(b)
+    let ink = pigment.rgb(9, 9, 9)
+    let high: int = 9223372036854775807
+    for v in [high, high - 9, -high, -high - 1] {
+        check.same(mut r, pigment.text(mut b, a, v, 0, "ABC", f, ink), 24, 0, 0)
+        check.same(mut r, pigment.text(mut b, a, 0, v, "ABC", f, ink), 24, 0, 1)
+        pigment.cell(mut b, a, v, v, 65, f, ink, ink)
+    }
+    check.same(mut r, pigment.text(mut b, a, 0, 0, "", f, ink), 0, 0, 2)
+    for i in 0..W * H {
+        check.same(mut r, pigment.pixel(b, i % W, i / W), 0, 1, i)
+    }
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let f = pigment.console_font()?
+    let one = placed(false, full, f)?
+    let two = placed(true, full, f)?
+    let three = shapes(f)?
+    let four = extremes(f)?
+    pigment.end_font(take f)
+    print("DONE text")
+    if one + two + three + four == 0 then 0 else 1
+}

@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
 NATIVE_ONLY = ("shared", "pieces")
 REFUSALS = ("refusals", "misuse")

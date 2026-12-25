@@ -20,8 +20,8 @@ fn over
 fn over_faded
 fn tint
 fn stamp
-fn bits
-fn bits_over
+fn glyph
+fn glyph_over
 struct File
 fn open_file
 fn end_file

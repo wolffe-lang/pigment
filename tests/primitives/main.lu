@@ -74,8 +74,8 @@ fn name(kind: int) -> str {
         12 => "rows.over_faded.opaque",
         13 => "rows.tint",
         14 => "rows.stamp",
-        15 => "rows.bits",
-        _ => "rows.bits_over",
+        15 => "rows.glyph",
+        _ => "rows.glyph_over",
     }
 }
 
@@ -93,19 +93,19 @@ fn as_bytes(source: List[int], skip: int, n: int) -> List[byte] {
     out
 }
 
-// Whether bit j of n, counted from the highest, is set.
-fn bit(pattern: int, n: int, j: int) -> bool {
-    var p = pattern
-    for _ in 0..n - 1 - j {
-        p = p / 2
+// Whether a glyph covers the pixel j places after its first one.
+fn inked(font: List[int], from: int, left: int, step: int, j: int) -> bool {
+    var row = font[from + j / step]
+    for _ in 0..7 - left - j % step {
+        row = row / 2
     }
-    p % 2 == 1
+    row % 2 == 1
 }
 
 // One case: do it, work out what the reference says, compare the whole block.
 fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int) {
     deal(mut b)
-    if kind == 14 {
+    if kind >= 14 {
         deal8(mut b)
     }
     let word = check.word(mut b.seed)
@@ -117,8 +117,11 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         1 => 255,
         _ => any,
     }
-    let pattern = check.next(mut b.seed) * 2 + pick % 2
-    let n = if kind >= 15 && count > 32 then 32 else count
+    let glyph = kind >= 15
+    // A glyph of up to 8 by 8, its rows 9 pixels apart; `n` is its width.
+    let n = if glyph then count % 9 else count
+    let tall = if glyph then (count + 1) % 9 else 0
+    let left = if glyph then from % (9 - n) else 0
     // How far a move goes: nothing, a little, or further than it is long.
     let far: int = match pick {
         0 => 0,
@@ -152,15 +155,16 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         12 => rows.over_faded(mut b.d, at, b.s, from, n, k, op, op),
         13 => rows.tint(mut b.d, at, n, w, 0),
         14 => rows.stamp(mut b.d, at, b.m, from, n, w, 0),
-        15 => rows.bits(mut b.d, at, n, pattern, w, o),
-        _ => rows.bits_over(mut b.d, at, n, pattern, w, 0),
+        15 => rows.glyph(mut b.d, at, 9, b.m, from, left, n, tall, w, o),
+        _ => rows.glyph_over(mut b.d, at, 9, b.m, from, left, n, tall, w, 0),
     }
     let start = if kind == 5 then at + far else at
     for i in 0..ROOM {
         let was = b.under[i]
         let j = i - start
         var want = was
-        if j >= 0 && j < n {
+        let inside = if glyph then j >= 0 && j / 9 < tall && j % 9 < n else j >= 0 && j < n
+        if inside {
             let s = b.source[if kind == 7 then j else from + j]
             want = match kind {
                 0 => word,
@@ -179,8 +183,8 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
                     reference.opaque(reference.over(reference.scaled(reference.opaque(s), k), was)),
                 13 => reference.over(word, was),
                 14 => reference.over(reference.scaled(word, s), was),
-                15 => if bit(pattern, n, j) then word else other,
-                _ => if bit(pattern, n, j) then reference.over(word, was) else was,
+                15 => if inked(b.source, from, left, 9, j) then word else other,
+                _ => if inked(b.source, from, left, 9, j) then reference.over(word, was) else was,
             }
         }
         check.same(mut r, rows.peek(b.d, i) as int, want, n, i)
@@ -254,7 +258,12 @@ fn invalid(mut b: Bench) -> int {
             1 => rows.over_faded(mut b.d, 9, b.s, 9, 20, 77, 0, 0),
             2 => rows.tint(mut b.d, 9, 20, word as u32, 0),
             3 => rows.stamp(mut b.d, 9, b.m, 9, 20, word as u32, 0),
-            _ => rows.bits_over(mut b.d, 9, 20, 0xfffff, word as u32, 0),
+            _ => {
+                for i in 0..4 {
+                    rows.put8(mut b.m, i, 255)
+                }
+                rows.glyph_over(mut b.d, 9, 5, b.m, 0, 3, 5, 4, word as u32, 0)
+            },
         }
         for i in 0..ROOM {
             let was = nasty[(i + case) % 7]

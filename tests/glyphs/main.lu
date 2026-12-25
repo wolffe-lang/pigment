@@ -1,0 +1,31 @@
+//! Print glyphs as they are drawn, for tools/check-font to compare with the
+//! font file: the code point and sixteen bytes. It is told which code points.
+
+use pigment
+
+fn main() -> !int {
+    let f = pigment.console_font()?
+    var b = pigment.bitmap(8, 16, pigment.BGRX)?
+    let white = pigment.rgb(255, 255, 255)
+    let black = pigment.rgb(0, 0, 0)
+    for arg in env_args() {
+        let run = arg.split("+")
+        let first = run[0].to_int()?
+        for cp in first..first + run[1].to_int()? {
+            pigment.cell(mut b, pigment.area(b), 0, 0, cp, f, white, black)
+            var line = "{cp}"
+            for y in 0..16 {
+                var v: int = 0
+                for x in 0..8 {
+                    v = v * 2 + (if pigment.pixel(b, x, y) == 0xffffffff then 1 else 0)
+                }
+                line = "{line} {v}"
+            }
+            print(line)
+        }
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_font(take f)
+    print("DONE glyphs")
+    0
+}
