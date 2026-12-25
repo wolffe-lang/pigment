@@ -169,11 +169,42 @@ pub(pkg) fn load(mut d: Pixels, at: int, bytes: List[byte], from: int, n: int, s
     }
 }
 
+// Every channel times k / 255, to the nearest integer; k is 0 to 255. Two
+// channels at a time in 16-bit lanes: with t = x + 128, (t + (t >> 8)) >> 8 is
+// x / 255 rounded, for every product x of two bytes, and never leaves its lane.
+fn scaled(p: wrapping[u32], k: wrapping[u32]) -> wrapping[u32] {
+    let rb = (p & 0x00ff00ff) * k + 0x00800080
+    let ag = (p >> 8 & 0x00ff00ff) * k + 0x00800080
+    let low = rb + (rb >> 8 & 0x00ff00ff) >> 8 & 0x00ff00ff
+    low | ag + (ag >> 8 & 0x00ff00ff) & 0xff00ff00
+}
+
+// Source over destination. The sum wraps: a pixel with more colour than alpha
+// gives a wrong colour and never a trap.
+fn blended(s: wrapping[u32], d: wrapping[u32]) -> wrapping[u32] {
+    s + scaled(d, 255 - (s >> 24))
+}
+
 /// Source over destination. `set_s` is or-ed into each source pixel before,
 /// `set_d` into each result after: 0xff000000 where that side is opaque.
-pub(pkg) fn over(mut d: Pixels, at: int, s: Pixels, from: int, n: int, set_s: u32, set_d: u32) {}
+#[allow(w1002)]
+pub(pkg) fn over(mut d: Pixels, at: int, s: Pixels, from: int, n: int, set_s: u32, set_d: u32) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            let p = (src[i] | set_s) as wrapping[u32]
+            dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
+        }
+    }
+}
 
 /// Source scaled by k (0 to 255), over destination.
+#[allow(w1002)]
 pub(pkg) fn over_faded(
     mut d: Pixels,
     at: int,
@@ -183,13 +214,54 @@ pub(pkg) fn over_faded(
     k: int,
     set_s: u32,
     set_d: u32,
-) {}
+) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    assert(k >= 0 && k <= 255)
+    let kk = k as wrapping[u32]
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            let p = scaled((src[i] | set_s) as wrapping[u32], kk)
+            dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
+        }
+    }
+}
 
 /// One pixel value over n destination pixels.
-pub(pkg) fn tint(mut d: Pixels, at: int, n: int, word: u32, set_d: u32) {}
+#[allow(w1002)]
+pub(pkg) fn tint(mut d: Pixels, at: int, n: int, word: u32, set_d: u32) {
+    let da = pixels_at(d, at, n)
+    let p = word as wrapping[u32]
+    // # Safety: pixels_at checked the range (1).
+    unsafe {
+        let dst = da as *u32
+        for i in 0..n {
+            dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
+        }
+    }
+}
 
 /// One pixel value through n bytes of coverage, over destination.
-pub(pkg) fn stamp(mut d: Pixels, at: int, m: Coverage, from: int, n: int, word: u32, set_d: u32) {}
+#[allow(w1002)]
+pub(pkg) fn stamp(mut d: Pixels, at: int, m: Coverage, from: int, n: int, word: u32, set_d: u32) {
+    let da = pixels_at(d, at, n)
+    let ma = coverage_at(m, from, n)
+    apart(da, n * 4, ma, n)
+    let p = word as wrapping[u32]
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u32
+        let cov = ma as *u8
+        for i in 0..n {
+            let q = scaled(p, cov[i] as wrapping[u32])
+            dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+        }
+    }
+}
 
 /// n pixels (0 to 32) from the low n bits of `pattern`, highest first: `ink`
 /// where a bit is set, `paper` where it is not.
