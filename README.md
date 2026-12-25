@@ -5,7 +5,7 @@ The 2D graphics library of aurora, a desktop for [PAX](https://github.com/wolffe
 paths, gradients, shadows and images. It knows nothing about windows, protocols or screens.
 
 **Status: early.** Bitmaps, masks, colours, clipped areas and the drawing calls work: fill, blend, copy, fade, stamp
-through a mask, move, outline, and text in the console's 8x16 font. A renderer composites layers of pictures inside a
+through a mask, move, outline, shapes with round corners, and text in the console's 8x16 font. A renderer composites layers of pictures inside a
 damaged region and draws only what can be seen. It can fetch a picture from a file another program writes, and store one
 in a device's memory or in a file another program reads. Names may still change, so do not depend on it yet.
 
@@ -43,6 +43,7 @@ python3 -I tools/check-source        # where unsafe code may be, and the formatt
 python3 -I tools/check-rows          # every row, on all three engines
 python3 -I tools/check-font          # every glyph is drawn as the font file has it
 python3 -I tools/check-scenes        # whole scenes look as a separate program draws them
+python3 -I tools/check-round         # round corners cover pixels as the written rule says
 python3 -I tools/check-vectors       # the row loops still use vector instructions
 python3 -I tools/check-plants        # each planted fault turns its rows red
 python3 -I tools/check-idle          # drawing in tasks leaves nothing awake
