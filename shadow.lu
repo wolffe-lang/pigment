@@ -1,0 +1,11 @@
+//! Shadows of shapes with round corners. docs/PIXELS.md has the exact rule.
+
+/// How far past its shape a shadow of this softness reaches, in pixels.
+pub fn reach(soft: int) -> int {
+    if soft == 5 then 1 else 0
+}
+
+/// Blend the shadow of a shape: its coverage, blurred. `soft` is 0 to 16.
+/// Nothing is drawn on the pixels `hole` covers fully; an empty hole is none.
+#[allow(w1002)]
+pub fn shade(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, soft: int, hole: Round, c: Color) {}

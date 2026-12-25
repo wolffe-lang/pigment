@@ -73,3 +73,7 @@ round.fill
 round.outline
 round.places
 round.extremes
+compose.shadows
+shadow.exact
+shadow.places
+shadow.extremes

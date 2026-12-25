@@ -1,0 +1,158 @@
+//! Shadows, judged pixel by pixel against the written sum.
+
+use check
+use pigment
+use reference
+
+const W: int = 44
+
+const H: int = 36
+
+const MOST: int = 6
+
+fn cover(all: List[int], s: pigment.Round, x: int, y: int) -> int {
+    reference.covered(all, x - s.at.x, y - s.at.y, s.at.w, s.at.h, s.radius)
+}
+
+// Shapes smaller and larger than where a shadow's middle begins to repeat,
+// both kinds of bitmap, areas, holes.
+fn exact(full: bool, all: List[int]) -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("shadow.exact")
+    var seed: int = 31
+    var changed: int = 0
+    let rounds: int = if full then 400 else 8
+    let softest: int = if full then 5 else 3
+    var k = pigment.shapes(MOST)?
+    for case in 0..rounds {
+        let opaque = case % 2 == 1
+        var b = pigment.bitmap(W, H, case % 2)?
+        var was = List[int]()
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut b, i % W, i / W, p)
+            (mut was).push(if opaque then reference.opaque(p) else p)
+        }
+        let soft = check.below(mut seed, softest)
+        let w = 1 + check.below(mut seed, 34)
+        let h = 1 + check.below(mut seed, 28)
+        let x = check.below(mut seed, 20) - 6
+        let y = check.below(mut seed, 18) - 6
+        let s = pigment.round(pigment.rect(x, y, w, h), check.below(mut seed, MOST + 1))
+        var hole = pigment.round(pigment.rect(0, 0, 0, 0), 3)
+        if check.below(mut seed, 3) > 0 {
+            hole = pigment.round(pigment.rect(x, y - 2, w, h), s.radius)
+        }
+        let alpha: int = if case % 4 < 2 then 255 else 120
+        let c = pigment.rgba(10, check.below(mut seed, 256), 200, alpha)
+        let cut = pigment.rect(3, 2, 39, 31)
+        let a = pigment.inside(pigment.area(b), cut)
+        pigment.shade(mut b, a, mut k, s, soft, hole, c)
+        let want = reference.shadow(all, w, h, s.radius, soft)
+        let far = 3 * soft
+        for j in 0..H {
+            for i in 0..W {
+                var p = was[j * W + i]
+                // In the area's own numbers, and from the shadow's corner.
+                let u = i - 3
+                let v = j - 2
+                let sx = u - x + far
+                let sy = v - y + far
+                let inside = sx >= 0 && sx < w + 2 * far && sy >= 0 && sy < h + 2 * far
+                if inside && pigment.contains(cut, i, j) && cover(all, hole, u, v) < 255 {
+                    let m = want[sy * (w + 2 * far) + sx]
+                    p = reference.over(reference.scaled(pigment.word_of(c), m), p)
+                    if opaque {
+                        p = reference.opaque(p)
+                    }
+                }
+                check.same(mut row, pigment.pixel(b, i, j), p, case, j * 100 + i)
+                if p != was[j * W + i] {
+                    changed += 1
+                }
+            }
+        }
+        pigment.end_bitmap(take b)
+    }
+    check.same(mut row, if changed > rounds * 20 then 1 else 0, 1, changed, rounds)
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+// More kinds of shadow than there are places, each asked for again.
+fn places(all: List[int]) -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("shadow.places")
+    var k = pigment.shapes(MOST)?
+    let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+    let white = pigment.rgb(255, 255, 255)
+    for turn in 0..2 {
+        // Each differs from the one before the last in one number only.
+        for kind in 0..5 {
+            let w: int = if kind == 1 then 10 else 9
+            let h: int = if kind == 2 then 9 else 8
+            let radius: int = if kind == 3 then 4 else 3
+            let soft: int = if kind == 4 then 2 else 1
+            let far = 3 * soft
+            let wide = w + 2 * far
+            var b = pigment.bitmap(wide, h + 2 * far, pigment.BGRX)?
+            let s = pigment.round(pigment.rect(far, far, w, h), radius)
+            pigment.shade(mut b, pigment.area(b), mut k, s, soft, none, white)
+            let want = reference.shadow(all, w, h, radius, soft)
+            for i in 0..want.len {
+                let got = pigment.pixel(b, i % wide, i / wide) & 255
+                check.same(mut row, got, want[i], kind, turn * 1000 + i)
+            }
+            pigment.end_bitmap(take b)
+        }
+    }
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+// Numbers from the ends of the range, and how far a shadow goes.
+fn extremes() -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("shadow.extremes")
+    let high: int = 9223372036854775807
+    let low = -high - 1
+    var k = pigment.shapes(4)?
+    var b = pigment.bitmap(9, 7, pigment.BGRA)?
+    let a = pigment.area(b)
+    let c = pigment.rgb(1, 2, 3)
+    let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+    for v in [low, low + 1, high - 1, high] {
+        for at in [
+            pigment.rect(v, 0, 5, 5),
+            pigment.rect(0, v, 5, 5),
+            pigment.rect(v, v, high / 2, high / 2),
+            pigment.rect(2, 2, 0, 5),
+            pigment.rect(2, 2, 5, low),
+        ] {
+            pigment.shade(mut b, a, mut k, pigment.round(at, v), 2, none, c)
+        }
+    }
+    let wide = pigment.round(pigment.rect(-high / 2, -high / 2, high, high), 3)
+    // All of the shadow that could be seen is in the hole.
+    pigment.shade(mut b, a, mut k, wide, 16, wide, c)
+    for i in 0..63 {
+        check.same(mut row, pigment.pixel(b, i % 9, i / 9), 0, 1, i)
+    }
+    pigment.shade(mut b, a, mut k, wide, 16, none, c)
+    for i in 0..63 {
+        check.same(mut row, pigment.pixel(b, i % 9, i / 9), 0xff010203, 2, i)
+    }
+    for soft in 0..=16 {
+        check.same(mut row, pigment.reach(soft), 3 * soft, 3, soft)
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let all = reference.corners(MOST)
+    let one = exact(full, all)?
+    let two = places(all)?
+    let three = extremes()?
+    print("DONE shadow")
+    if one + two + three == 0 then 0 else 1
+}

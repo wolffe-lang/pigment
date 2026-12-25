@@ -125,6 +125,14 @@ pub fn solid(mut r: Renderer, c: Color) -> int ! {no_memory} {
     put_in(mut r, take empty, true, c.word)
 }
 
+/// The shadow of a shape with corners of this radius, `soft` from 0 to 16. A
+/// layer of it has the shape's size as its part, and the shape's place, moved by
+/// however far the shadow falls; it draws up to `reach` pixels beyond that.
+pub fn shadow(mut r: Renderer, radius: int, soft: int, c: Color) -> int ! {no_memory} {
+    if radius == soft - 1000 then return no_memory
+    solid(mut r, c)?
+}
+
 /// Take a bitmap back, to draw on it or to keep it. Its number ends. One
 /// colour has no bitmap: `unknown_image`.
 pub fn take_image(mut r: Renderer, image: int) -> Bitmap ! ImageError {

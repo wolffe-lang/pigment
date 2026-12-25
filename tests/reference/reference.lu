@@ -105,3 +105,58 @@ pub fn covered(all: List[int], i: int, j: int, w: int, h: int, radius: int) -> i
     // The corners before this one: 1 + 4 + 9 + ... pixels.
     all[(r - 1) * r * (2 * r - 1) / 6 + (r - 1 - y) * r + r - 1 - x]
 }
+
+// The box of 2 * soft + 1 ones convolved with itself three times.
+fn weights(soft: int) -> List[int] {
+    let size = 2 * soft + 1
+    let one: int = 1
+    var out = [one]
+    for _ in 0..3 {
+        var next = List[int]()
+        for i in 0..out.len + size - 1 {
+            var n: int = 0
+            for j in 0..size {
+                if i - j >= 0 && i - j < out.len {
+                    n += out[i - j]
+                }
+            }
+            (mut next).push(n)
+        }
+        out = copy next
+    }
+    out
+}
+
+/// The shadow of a shape of w by h: rows of w + 6 * soft pixels, starting
+/// 3 * soft pixels left of and above its corner. `all` is from `corners`.
+pub fn shadow(all: List[int], w: int, h: int, radius: int, soft: int) -> List[int] {
+    let k = weights(soft)
+    let far = 3 * soft
+    let wide = w + 2 * far
+    var across = List[int]()
+    for y in 0..h {
+        for x in 0..wide {
+            var n: int = 0
+            for d in 0..k.len {
+                n += covered(all, x - far + d - far, y, w, h, radius) * k[d]
+            }
+            (mut across).push(n)
+        }
+    }
+    let side = 2 * soft + 1
+    let whole = side * side * side * side * side * side
+    var out = List[int]()
+    for y in 0..h + 2 * far {
+        for x in 0..wide {
+            var n: int = 0
+            for d in 0..k.len {
+                let from = y - far + d - far
+                if from >= 0 && from < h {
+                    n += across[from * wide + x] * k[d]
+                }
+            }
+            (mut out).push((2 * n + whole) / (2 * whole))
+        }
+    }
+    out
+}

@@ -46,6 +46,26 @@ fn main() -> !int {
             let k = pigment.shapes(129)?
             pigment.end_shapes(take k)
         },
+        "shade.soft" => {
+            var k = pigment.shapes(4)?
+            let shape = pigment.round(r, 1)
+            pigment.shade(mut b, a, mut k, shape, 17, shape, pigment.rgb(1, 2, 3))
+            pigment.end_shapes(take k)
+        },
+        "shadow.soft" => {
+            var q = pigment.renderer()?
+            let n = pigment.shadow(mut q, 1, -1, pigment.rgb(1, 2, 3))?
+            print("{n}")
+            pigment.end_renderer(take q)
+        },
+        "shadow.round" => {
+            var q = pigment.renderer()?
+            let n = pigment.shadow(mut q, 1, 1, pigment.rgb(1, 2, 3))?
+            var l = pigment.layer(n, r, 90, 90)
+            l.round = pigment.round(r, 1)
+            pigment.compose(mut q, mut b, pigment.rgb(0, 0, 0), [copy l], [copy r], 1)?
+            pigment.end_renderer(take q)
+        },
         "over.alpha" => pigment.over(mut b, a, 0, 0, s, r, 256),
         "over.alpha_unseen" => pigment.over(mut b, a, 90, 0, s, r, -1),
         _ => {},

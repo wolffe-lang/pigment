@@ -310,6 +310,71 @@ fn round_windows(mut r: pigment.Renderer, wall: int, left: int, right: int) -> (
     let damage = [pigment.rect(1, 2, 34, 28), pigment.rect(9, 9, 34, 28)]
     pigment.compose(mut r, mut out, back, layers, damage, 1)?
     finish("desktop_round_moved", take out, pigment.BGRX)
+    // Back to where they were, now with shadows that fall a little lower.
+    layers[1].x = 1
+    layers[1].y = 2
+    layers[1].round = pigment.round(pigment.rect(1, 2, 34, 28), 9)
+    layers[1].hole = pigment.round(pigment.rect(3, 4, 30, 24), 7)
+    layers[2].x = 3
+    layers[2].y = 4
+    layers[2].round = pigment.round(pigment.rect(3, 4, 30, 24), 7)
+    let dark = pigment.rgba(0, 0, 0, 150)
+    let wide = pigment.shadow(mut r, 9, 2, dark)?
+    let narrow = pigment.shadow(mut r, 6, 1, dark)?
+    var first = pigment.layer(wide, pigment.rect(0, 0, 34, 28), 1, 5)
+    first.hole = pigment.round(pigment.rect(1, 2, 34, 28), 9)
+    var second = pigment.layer(narrow, pigment.rect(0, 0, 28, 24), 30, 13)
+    second.alpha = 200
+    second.hole = pigment.round(pigment.rect(30, 11, 28, 24), 6)
+    var all = [
+        copy layers[0],
+        copy first,
+        copy layers[1],
+        copy layers[2],
+        copy second,
+        copy layers[3],
+        copy layers[4],
+    ]
+    var dusk = pigment.bitmap(64, 40, pigment.BGRX)?
+    pigment.compose(mut r, mut dusk, back, all, [copy screen], 1)?
+    show("desktop_shadow", dusk, pigment.BGRX)
+    all[1].x = 9
+    all[1].y = 10
+    all[1].hole = pigment.round(pigment.rect(9, 7, 34, 28), 9)
+    all[2].x = 9
+    all[2].y = 7
+    all[2].round = pigment.round(pigment.rect(9, 7, 34, 28), 9)
+    all[2].hole = pigment.round(pigment.rect(11, 9, 30, 24), 7)
+    all[3].x = 11
+    all[3].y = 9
+    all[3].round = pigment.round(pigment.rect(11, 9, 30, 24), 7)
+    // The window and its shadow, which reaches six pixels past it and falls three lower.
+    let far = pigment.reach(2)
+    let traces = [
+        pigment.rect(1 - far, 2 - far, 34 + far * 2, 28 + far * 2 + 3),
+        pigment.rect(9 - far, 7 - far, 34 + far * 2, 28 + far * 2 + 3),
+    ]
+    pigment.compose(mut r, mut dusk, back, all, traces, 1)?
+    finish("desktop_shadow_moved", take dusk, pigment.BGRX)
+}
+
+fn panel(f: pigment.Font) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(64, 48, pigment.BGRA)?
+    let a = pigment.area(b)
+    var k = pigment.shapes(8)?
+    let shape = pigment.round(pigment.rect(10, 7, 44, 30), 8)
+    pigment.shade(mut b, a, mut k, shape, 3, shape, pigment.rgba(0, 0, 0, 120))
+    pigment.fill_round(mut b, a, mut k, shape, pigment.rgba(50, 60, 80, 170))
+    pigment.outline_round(mut b, a, mut k, shape, 1, pigment.rgba(255, 255, 255, 60))
+    let button = pigment.round(pigment.rect(14, 26, 36, 7), 3)
+    pigment.fill_round(mut b, a, mut k, button, pigment.rgb(82, 148, 226))
+    let _ = pigment.text(mut b, a, 16, 9, "Quit", f, pigment.rgb(255, 255, 255))
+    let low = pigment.clipped(a, pigment.rect(0, 40, 20, 8))
+    let small = pigment.round(pigment.rect(2, 40, 9, 5), 2)
+    let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+    pigment.shade(mut b, low, mut k, small, 1, none, pigment.rgb(200, 0, 0))
+    pigment.end_shapes(take k)
+    finish("panel", take b, pigment.BGRA)
 }
 
 fn rounds(name: str, format: int) -> () ! pigment.BitmapError {
@@ -391,6 +456,7 @@ fn main() -> !int {
     layered("layers_opaque", pigment.BGRX)?
     masks()?
     moved()?
+    panel(f)?
     rounds("rounds", pigment.BGRA)?
     rounds("rounds_opaque", pigment.BGRX)?
     tints("tints", pigment.BGRA)?

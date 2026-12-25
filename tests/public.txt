@@ -79,3 +79,6 @@ fn shapes
 fn end_shapes
 fn fill_round
 fn outline_round
+fn shade
+fn reach
+fn shadow

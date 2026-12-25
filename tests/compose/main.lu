@@ -16,7 +16,7 @@ const IH: int = 9
 
 struct Pic {
     id: int,
-    // 0 colour with alpha, 1 opaque, 2 one colour
+    // 0 colour with alpha, 1 opaque, 2 one colour, 3 a shadow: radius 4, softness 1
     kind: int,
     px: List[int],
 }
@@ -41,6 +41,12 @@ fn picture(mut r: pigment.Renderer, kind: int, mut seed: int) -> Pic ! pigment.B
         let id = pigment.solid(mut r, c)?
         return Pic { id: id, kind: kind, px: px }
     }
+    if kind == 3 {
+        let c = pigment.rgba(20, 0, check.below(mut seed, 256), 180)
+        (mut px).push(pigment.word_of(c))
+        let id = pigment.shadow(mut r, 4, 1, c)?
+        return Pic { id: id, kind: kind, px: px }
+    }
     var b = pigment.bitmap(IW, IH, kind)?
     for i in 0..IW * IH {
         let p = check.word(mut seed)
@@ -59,9 +65,35 @@ fn some(mut seed: int, room: int, least: int, spread: int) -> pigment.Rect {
     pigment.rect(x, y, w, h)
 }
 
+// A shadow layer's coverage at a pixel: 0 in its hole.
+fn dark(arcs: List[int], shades: List[int], l: pigment.Layer, x: int, y: int) -> int {
+    let u = x - l.x + 3
+    let v = y - l.y + 3
+    if u < 0 || u >= l.part.w + 6 || v < 0 || v >= l.part.h + 6 then return 0
+    if l.hole.at.w > 0 && l.hole.at.h > 0 && cover(arcs, l.hole, x, y) == 255 then return 0
+    shades[(l.part.w - 3) * 4000 + (l.part.h - 3) * 400 + v * 20 + u]
+}
+
+// The shadows of every shape from 3 by 3 to 12 by 12, each in 20 by 20.
+fn every_shade(arcs: List[int], wanted: bool) -> List[int] {
+    var out = List[int]()
+    if !wanted then return out
+    for w in 3..13 {
+        for h in 3..13 {
+            let one = reference.shadow(arcs, w, h, 4, 1)
+            for i in 0..400 {
+                let there = i % 20 < w + 6 && i / 20 < h + 6
+                (mut out).push(if there then one[i / 20 * (w + 6) + i % 20] else 0)
+            }
+        }
+    }
+    out
+}
+
 // The pixel at x, y after the background and every layer.
 fn want(
     arcs: List[int],
+    shades: List[int],
     pics: List[Pic],
     which: List[int],
     layers: List[pigment.Layer],
@@ -73,6 +105,14 @@ fn want(
     var p = if opaque then reference.opaque(back) else back
     for i in 0..layers.len {
         let k = which[i]
+        if pics[k].kind == 3 {
+            let s = reference.scaled(pics[k].px[0], layers[i].alpha)
+            p = reference.over(reference.scaled(s, dark(arcs, shades, layers[i], x, y)), p)
+            if opaque {
+                p = reference.opaque(p)
+            }
+            continue
+        }
         let sx = x - layers[i].x + layers[i].part.x
         let sy = y - layers[i].y + layers[i].part.y
         if !(
@@ -138,24 +178,37 @@ fn a_layer(id: int, mut seed: int, cut: bool) -> pigment.Layer {
 
 // Generated scenes: pictures of every kind, layers that overlap and hang over
 // the sides, damage in pieces that overlap.
-fn scenes(full: bool, cut: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
-    var row = check.row(if cut then "compose.cut" else "compose.scenes")
-    var seed: int = if cut then 99 else 20261225
+fn scenes(full: bool, cut: bool, shadows: bool) -> int ! {
+    no_memory,
+    bad_size,
+    bad_format,
+    unknown_image,
+} {
+    var row = check.row(
+        if shadows then "compose.shadows" else if cut then "compose.cut" else "compose.scenes",
+    )
+    var seed: int = if shadows then 555 else if cut then 99 else 20261225
     let arcs = reference.corners(if cut then 7 else 0)
     var changed: int = 0
+    let shades = every_shade(arcs, shadows)
+    let kinds: int = if shadows then 4 else 3
     let rounds = if full then 500 else 6
     for case in 0..rounds {
         var r = pigment.renderer_of(64, 20)?
         var pics = List[Pic]()
-        for kind in 0..3 {
+        for kind in 0..kinds {
             let p = picture(mut r, kind, mut seed)?
             (mut pics).push(copy p)
         }
         var layers = List[pigment.Layer]()
         var which = List[int]()
         for _ in 0..check.below(mut seed, 6) {
-            let k = check.below(mut seed, 3)
-            let l = a_layer(pics[k].id, mut seed, cut)
+            let k = check.below(mut seed, kinds)
+            var l = a_layer(pics[k].id, mut seed, cut)
+            if k == 3 {
+                l.round = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+                l.part = pigment.rect(0, 0, 3 + l.part.w % 10, 3 + l.part.h % 10)
+            }
             (mut layers).push(copy l)
             (mut which).push(k)
         }
@@ -177,7 +230,7 @@ fn scenes(full: bool, cut: bool) -> int ! {no_memory, bad_size, bad_format, unkn
             for x in 0..W {
                 var p = was[y * W + x]
                 if in_any(damage, x, y) {
-                    p = want(arcs, pics, which, layers, pigment.word_of(back), opaque, x, y)
+                    p = want(arcs, shades, pics, which, layers, pigment.word_of(back), opaque, x, y)
                 }
                 check.same(mut row, pigment.pixel(out, x, y), p, case, y * 100 + x)
                 if p != was[y * W + x] {
@@ -491,13 +544,14 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
 
 fn main() -> !int {
     let full = env_args().len > 0
-    let one = scenes(full, false)?
-    let cut = scenes(full, true)?
+    let one = scenes(full, false, false)?
+    let cut = scenes(full, true, false)?
+    let shade = scenes(full, true, true)?
     let six = cut_skips()?
     let two = frames(full)?
     let three = numbers()?
     let four = skips()?
     let five = extremes()?
     print("DONE compose")
-    if one + two + three + four + five + six + cut == 0 then 0 else 1
+    if one + two + three + four + five + six + cut + shade == 0 then 0 else 1
 }
