@@ -42,6 +42,7 @@ python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin
 python3 -I tools/check-source        # where unsafe code may be, and the formatting
 python3 -I tools/check-rows          # every row, on all three engines
 python3 -I tools/check-font          # every glyph is drawn as the font file has it
+python3 -I tools/check-scenes        # whole scenes look as a separate program draws them
 python3 -I tools/check-vectors       # the row loops still use vector instructions
 python3 -I tools/check-plants        # each planted fault turns its rows red
 python3 -I tools/check-idle          # drawing in tasks leaves nothing awake

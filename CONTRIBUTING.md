@@ -15,7 +15,9 @@ use something new.
    `tests/plants.toml`. `tools/check-plants` puts each into a copy of the tree and demands that the named rows fail.
 
 Expected pixels never come from the code under test. They come from `tests/reference`, which is written from
-[docs/PIXELS.md](docs/PIXELS.md) and shares no code with `rows/`, or from values worked out by hand.
+[docs/PIXELS.md](docs/PIXELS.md) and shares no code with `rows/`, or from values worked out by hand. The whole scenes in
+`tests/scenes` are drawn by `tools/make-scenes`, a Python program that uses no part of the library. A commit that changes
+a stored picture changes nothing else, and says why the pixels should change.
 
 ## Raw memory
 
