@@ -6,8 +6,12 @@
 tests/scenes/main.lu draws each scene with the library's public calls and prints it. This compares it, pixel by
 pixel, with the stored picture tools/make-scenes drew from the written rules. With --pictures, each scene that
 differs is also written as an enlarged PNG: what is stored, what was drawn, and where they differ in white.
+
+The checked machine reports only the first 4096 bytes a program prints, and the sha256 of all of them. There the
+digest is compared, so a difference is found but not placed; the other engines say where it is.
 """
 import argparse
+import hashlib
 import json
 import shutil
 import struct
@@ -57,18 +61,27 @@ def png(path, rows):
     path.write_bytes(out)
 
 
+def checked():
+    """What is wrong with the checked machine's run, or nothing."""
+    text = "".join(f"SCENE {f.stem}\n{f.read_text()}END\n" for f in sorted(STORED.glob("*.px"))) + "DONE scenes\n"
+    got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked"], cwd=WORK,
+                         capture_output=True, text=True, timeout=600)
+    lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+    if not lines:
+        return "no record: " + errors(got.stderr)[-600:]
+    record = json.loads(lines[-1])
+    if record["verdict"] != "exit(0)":
+        return record["verdict"]
+    if record["stdout_sha256"] != hashlib.sha256(text.encode()).hexdigest():
+        return "it did not print the stored pictures"
+    return ""
+
+
 def drawn(engine):
     """What the program prints on this engine, by scene, and what went wrong with the run."""
-    if engine == "checked":
-        got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked"], cwd=WORK,
-                             capture_output=True, text=True, timeout=600)
-        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
-        record = json.loads(lines[-1]) if lines else {}
-        out, code = record.get("stdout_inline") or "", 0 if record.get("verdict") == "exit(0)" else 1
-    else:
-        command = ["./main.bin"] if engine == "native" else [(BIN / "lupin").resolve(), "run", "main.lu"]
-        got = subprocess.run(command, cwd=WORK, capture_output=True, text=True, timeout=600)
-        out, code = got.stdout, got.returncode
+    command = ["./main.bin"] if engine == "native" else [(BIN / "lupin").resolve(), "run", "main.lu"]
+    got = subprocess.run(command, cwd=WORK, capture_output=True, text=True, timeout=600)
+    out, code = got.stdout, got.returncode
     found, name = {}, None
     for line in out.splitlines():
         if line.startswith("SCENE "):
@@ -103,6 +116,11 @@ def main():
     if bad:
         print(f"FAIL scenes: only {len(want)} pictures are stored")
     for engine in engines:
+        if engine == "checked":
+            trouble = checked()
+            print(f"FAIL scenes on checked: {trouble}" if trouble else f"PASS scenes on checked: all {len(want)} by digest")
+            bad += trouble != ""
+            continue
         found, trouble = drawn(engine)
         if trouble:
             print(f"FAIL {engine}: the program did not finish: {trouble}")

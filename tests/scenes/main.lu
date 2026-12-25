@@ -43,10 +43,288 @@ fn show(name: str, b: pigment.Bitmap, format: int) {
     print("END")
 }
 
-fn main() -> !int {
-    let b = pigment.bitmap(40, 24, pigment.BGRX)?
-    show("fills", b, pigment.BGRX)
+fn whole(b: pigment.Bitmap) -> pigment.Rect {
+    pigment.rect(0, 0, pigment.width(b), pigment.height(b))
+}
+
+fn ramp(w: int, h: int, format: int) -> pigment.Bitmap ! pigment.BitmapError {
+    var b = pigment.bitmap(w, h, format)?
+    for y in 0..h {
+        for x in 0..w {
+            let c = pigment.rgba(
+                x * 255 / (w - 1),
+                y * 255 / (h - 1),
+                128,
+                (x + y) * 255 / (w + h - 2),
+            )
+            pigment.poke(mut b, x, y, pigment.word_of(c))
+        }
+    }
+    b
+}
+
+fn finish(name: str, take b: pigment.Bitmap, format: int) {
+    show(name, b, format)
     pigment.end_bitmap(take b)
+}
+
+fn fills() -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(40, 24, pigment.BGRX)?
+    let a = pigment.area(b)
+    pigment.fill(mut b, a, pigment.rect(0, 0, 40, 24), pigment.rgb(24, 32, 48))
+    pigment.fill(mut b, a, pigment.rect(-5, -5, 12, 9), pigment.rgb(200, 0, 0))
+    pigment.fill(mut b, a, pigment.rect(35, 20, 50, 50), pigment.rgba(0, 200, 0, 128))
+    pigment.fill(mut b, a, pigment.rect(10, 6, 0, 5), pigment.rgb(255, 0, 255))
+    pigment.fill(mut b, a, pigment.rect(10, 6, -4, 5), pigment.rgb(255, 0, 255))
+    pigment.outline(mut b, a, pigment.rect(9, 4, 20, 14), 3, pigment.rgb(250, 250, 0))
+    pigment.outline(mut b, a, pigment.rect(13, 8, 5, 5), 3, pigment.rgb(1, 2, 3))
+    pigment.outline(mut b, a, pigment.rect(-3, 14, 10, 20), 2, pigment.rgba(255, 255, 255, 60))
+    finish("fills", take b, pigment.BGRX)
+}
+
+fn tints(name: str, format: int) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(32, 20, format)?
+    let a = pigment.area(b)
+    var x: int = 0
+    for alpha in [0, 1, 64, 127, 128, 191, 254, 255] {
+        pigment.tint(mut b, a, pigment.rect(x, 0, 4, 20), pigment.rgba(255, 128, 1, alpha))
+        x += 4
+    }
+    pigment.tint(mut b, a, pigment.rect(0, 5, 32, 5), pigment.rgba(0, 90, 255, 100))
+    pigment.fill(mut b, a, pigment.rect(3, 12, 18, 4), pigment.rgba(80, 80, 80, 80))
+    for _ in 0..10 {
+        pigment.tint(mut b, a, pigment.rect(0, 16, 40, 9), pigment.rgba(10, 250, 10, 1))
+    }
+    finish(name, take b, format)
+}
+
+fn words(f: pigment.Font) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(64, 40, pigment.BGRX)?
+    let a = pigment.area(b)
+    let r = ramp(64, 40, pigment.BGRX)?
+    let white = pigment.rgb(255, 255, 255)
+    pigment.blit(mut b, a, 0, 0, r, whole(r))
+    pigment.end_bitmap(take r)
+    let _ = pigment.text(mut b, a, 3, 2, "pigment", f, white)
+    let low = pigment.clipped(a, pigment.rect(0, 22, 30, 9))
+    let _ = pigment.text(mut b, low, -3, 19, "wide", f, pigment.rgba(255, 220, 0, 150))
+    let _ = pigment.text(mut b, a, 28, 20, "\u{1f600}", f, pigment.rgb(0, 0, 0))
+    pigment.cell(mut b, a, 38, 19, 75, f, pigment.rgba(0, 0, 0, 128), pigment.rgba(255, 0, 0, 100))
+    pigment.cell(mut b, a, 47, 20, 233, f, white, pigment.rgb(0, 60, 0))
+    pigment.cell(mut b, a, 59, 30, 90, f, white, pigment.rgb(60, 0, 60))
+    finish("words", take b, pigment.BGRX)
+}
+
+fn copies(name: str, format: int) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(40, 24, format)?
+    let a = pigment.area(b)
+    let clear = ramp(16, 12, pigment.BGRA)?
+    let full = ramp(10, 10, pigment.BGRX)?
+    pigment.fill(mut b, a, pigment.rect(0, 0, 40, 24), pigment.rgba(50, 50, 50, 50))
+    pigment.blit(mut b, a, 2, 2, clear, whole(clear))
+    pigment.blit(mut b, a, 14, 8, full, whole(full))
+    let part = pigment.inside(a, pigment.rect(20, 3, 12, 12))
+    pigment.blit(mut b, part, -2, 3, clear, pigment.rect(4, 2, 20, 20))
+    pigment.blit(mut b, a, 32, 14, full, pigment.rect(-3, -3, 9, 14))
+    pigment.end_bitmap(take clear)
+    pigment.end_bitmap(take full)
+    finish(name, take b, format)
+}
+
+fn blends(name: str, format: int) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(48, 24, format)?
+    let a = pigment.area(b)
+    let clear = ramp(16, 12, pigment.BGRA)?
+    let full = ramp(10, 10, pigment.BGRX)?
+    // Most of these have more colour than alpha, as another program might leave them.
+    var odd = pigment.bitmap(4, 2, pigment.BGRA)?
+    var i: int = 0
+    for v in [
+        0x10ffffff,
+        0x00ff00ff,
+        0x80ffffff,
+        0x01020304,
+        0xfeffffff,
+        0x000000ff,
+        0x7f808182,
+        0xff123456,
+    ] {
+        pigment.poke(mut odd, i % 4, i / 4, v)
+        i += 1
+    }
+    pigment.fill(mut b, a, pigment.rect(0, 0, 48, 24), pigment.rgba(90, 60, 30, 200))
+    pigment.over(mut b, a, 1, 1, clear, whole(clear), 255)
+    pigment.over(mut b, a, 10, 6, clear, whole(clear), 128)
+    pigment.over(mut b, a, 20, 1, clear, whole(clear), 1)
+    pigment.over(mut b, a, 28, 8, clear, whole(clear), 254)
+    pigment.over(mut b, a, 30, 0, clear, whole(clear), 0)
+    pigment.over(mut b, a, 8, 14, full, whole(full), 255)
+    pigment.over(mut b, a, 40, 2, full, whole(full), 77)
+    pigment.over(mut b, a, 43, 17, odd, whole(odd), 255)
+    pigment.over(mut b, a, 43, 21, odd, whole(odd), 100)
+    pigment.end_bitmap(take clear)
+    pigment.end_bitmap(take full)
+    pigment.end_bitmap(take odd)
+    finish(name, take b, format)
+}
+
+fn masks() -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(36, 20, pigment.BGRX)?
+    let a = pigment.area(b)
+    pigment.fill(mut b, a, pigment.rect(0, 0, 36, 20), pigment.rgb(200, 200, 180))
+    var m = pigment.mask(16, 16)?
+    for y in 0..16 {
+        for x in 0..16 {
+            pigment.cover(mut m, pigment.rect(x, y, 1, 1), x * y * 255 / 225)
+        }
+    }
+    pigment.cover(mut m, pigment.rect(2, 9, 5, 9), 255)
+    let all = pigment.rect(0, 0, 16, 16)
+    pigment.stamp(mut b, a, 1, 1, m, all, pigment.rgb(255, 0, 0))
+    pigment.stamp(mut b, a, 12, 3, m, all, pigment.rgba(0, 0, 255, 128))
+    pigment.stamp(mut b, a, 25, -2, m, pigment.rect(5, 4, 30, 30), pigment.rgb(0, 0, 0))
+    pigment.end_mask(take m)
+    finish("masks", take b, pigment.BGRX)
+}
+
+fn moved() -> () ! pigment.BitmapError {
+    var b = ramp(32, 24, pigment.BGRA)?
+    let a = pigment.area(b)
+    pigment.shift(mut b, a, pigment.rect(4, 4, 12, 10), 3, 2)
+    pigment.shift(mut b, a, pigment.rect(10, 10, 20, 12), -5, -3)
+    let c = pigment.clipped(a, pigment.rect(2, 2, 28, 20))
+    let all = pigment.rect(0, 0, 32, 24)
+    pigment.shift(mut b, c, all, 0, -4)
+    pigment.shift(mut b, c, all, 0, 5)
+    pigment.shift(mut b, c, pigment.rect(16, 0, 16, 9), 1, 0)
+    pigment.shift(mut b, c, pigment.rect(0, 12, 32, 9), -1, 0)
+    pigment.shift(mut b, c, all, 30, 0)
+    finish("moved", take b, pigment.BGRA)
+}
+
+// A small screen: two windows with shadows, one seen through, and a pointer.
+fn desktops(f: pigment.Font) -> () ! {no_memory, bad_size, bad_format, unknown_image} {
+    var r = pigment.renderer_of(64)?
+    let sheet = ramp(64, 40, pigment.BGRX)?
+    let wall = pigment.add_image(mut r, take sheet)
+    var one = pigment.bitmap(30, 24, pigment.BGRX)?
+    let first = pigment.area(one)
+    pigment.fill(mut one, first, pigment.rect(0, 0, 30, 24), pigment.rgb(40, 44, 52))
+    pigment.fill(mut one, first, pigment.rect(0, 0, 30, 8), pigment.rgb(82, 148, 226))
+    let _ = pigment.text(mut one, first, 3, 7, "ab", f, pigment.rgb(230, 230, 230))
+    pigment.outline(mut one, first, pigment.rect(0, 0, 30, 24), 1, pigment.rgb(10, 10, 10))
+    let left = pigment.add_image(mut r, take one)
+    var two = pigment.bitmap(26, 22, pigment.BGRA)?
+    let second = pigment.area(two)
+    let red = pigment.rgba(200, 60, 60, 200)
+    pigment.fill(mut two, second, pigment.rect(1, 0, 24, 22), red)
+    pigment.fill(mut two, second, pigment.rect(0, 1, 26, 20), red)
+    let _ = pigment.text(mut two, second, 4, 3, "Hi", f, pigment.rgb(255, 255, 255))
+    let right = pigment.add_image(mut r, take two)
+    var arrow = pigment.bitmap(6, 8, pigment.BGRA)?
+    for y in 0..8 {
+        let far = y * 5 / 7
+        for x in 0..=far {
+            let edge = x == 0 || x == far || y == 7
+            pigment.poke(mut arrow, x, y, if edge then 0xff000000 else 0xffffffff)
+        }
+    }
+    let pointer = pigment.add_image(mut r, take arrow)
+    let shade = pigment.solid(mut r, pigment.rgba(0, 0, 0, 90))?
+
+    let screen = pigment.rect(0, 0, 64, 40)
+    let window = pigment.rect(0, 0, 30, 24)
+    let other = pigment.rect(0, 0, 26, 22)
+    var top = pigment.layer(right, other, 31, 12)
+    (mut top.opaque).push(pigment.rect(2, 2, 22, 18))
+    var layers = [
+        pigment.layer(wall, screen, 0, 0),
+        pigment.layer(shade, window, 7, 7),
+        pigment.layer(left, window, 4, 4),
+        pigment.layer(shade, other, 34, 15),
+        copy top,
+        pigment.layer(pointer, pigment.rect(0, 0, 6, 8), 25, 16),
+    ]
+    let back = pigment.rgb(255, 0, 255)
+    var out = pigment.bitmap(64, 40, pigment.BGRX)?
+    pigment.compose(mut r, mut out, back, layers, [copy screen], 1)?
+    show("desktop", out, pigment.BGRX)
+    // The left window and the pointer move; only where they were and are is made again.
+    layers[1].x = 15
+    layers[1].y = 12
+    layers[2].x = 12
+    layers[2].y = 9
+    layers[5].x = 44
+    layers[5].y = 20
+    let damage = [
+        pigment.rect(4, 4, 33, 27),
+        pigment.rect(12, 9, 33, 27),
+        pigment.rect(25, 16, 6, 8),
+        pigment.rect(44, 20, 6, 8),
+    ]
+    pigment.compose(mut r, mut out, back, layers, damage, 1)?
+    finish("desktop_moved", take out, pigment.BGRX)
+    pigment.end_renderer(take r)
+}
+
+fn layered(name: str, format: int) -> () ! {no_memory, bad_size, bad_format, unknown_image} {
+    var out = pigment.bitmap(40, 24, format)?
+    for y in 0..24 {
+        for x in 0..40 {
+            pigment.poke(mut out, x, y, pigment.word_of(pigment.rgba(x * 6, y * 10, 99, 160)))
+        }
+    }
+    var r = pigment.renderer_of(64)?
+    let see = ramp(16, 12, pigment.BGRA)?
+    let clear = pigment.add_image(mut r, take see)
+    let solid = ramp(10, 10, pigment.BGRX)?
+    let full = pigment.add_image(mut r, take solid)
+    let yellow = pigment.solid(mut r, pigment.rgb(255, 255, 0))?
+    let blue = pigment.solid(mut r, pigment.rgba(0, 0, 255, 60))?
+    var a = pigment.layer(yellow, pigment.rect(7, 7, 20, 6), 4, 2)
+    a.alpha = 128
+    var b = pigment.layer(clear, pigment.rect(0, 0, 16, 12), 2, 3)
+    b.alpha = 128
+    (mut b.opaque).push(pigment.rect(3, 3, 6, 5))
+    var c = pigment.layer(full, pigment.rect(2, -1, 20, 9), 14, 6)
+    c.alpha = 200
+    var d = pigment.layer(clear, pigment.rect(4, 0, 12, 12), 20, 8)
+    (mut d.opaque).push(pigment.rect(6, 4, 4, 30))
+    (mut d.opaque).push(pigment.rect(8, 2, 5, 5))
+    var e = pigment.layer(blue, pigment.rect(0, 0, 9, 40), 28, -5)
+    (mut e.opaque).push(pigment.rect(2, 9, 3, 6))
+    var g = pigment.layer(full, pigment.rect(0, 0, 10, 10), 5, 12)
+    g.alpha = 0
+    let layers = [copy a, copy b, copy c, copy d, copy e, copy g]
+    let damage = [
+        pigment.rect(1, 1, 20, 14),
+        pigment.rect(12, 6, 18, 14),
+        pigment.rect(30, 0, 6, 24),
+        pigment.rect(12, 6, 5, 5),
+        pigment.rect(38, 22, 9, 9),
+    ]
+    pigment.compose(mut r, mut out, pigment.rgba(10, 200, 90, 100), layers, damage, 1)?
+    pigment.end_renderer(take r)
+    finish(name, take out, format)
+}
+
+fn main() -> !int {
+    let f = pigment.console_font()?
+    // In the order of their names, which tools/check-scenes counts on.
+    blends("blends", pigment.BGRA)?
+    blends("blends_opaque", pigment.BGRX)?
+    copies("copies", pigment.BGRA)?
+    copies("copies_opaque", pigment.BGRX)?
+    desktops(f)?
+    fills()?
+    layered("layers", pigment.BGRA)?
+    layered("layers_opaque", pigment.BGRX)?
+    masks()?
+    moved()?
+    tints("tints", pigment.BGRA)?
+    tints("tints_opaque", pigment.BGRX)?
+    words(f)?
+    pigment.end_font(take f)
     print("DONE scenes")
     0
 }
