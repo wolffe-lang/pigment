@@ -12,14 +12,15 @@ fn main() -> !int {
     var b = pigment.bitmap(1, 1, pigment.BGRA)?
     let l = pigment.Layout { at: 0, stride: 4, w: 1, h: 1 }
     let part = pigment.rect(0, 0, 1, 1)
+    // A part outside both pictures: the wrong call stops the program even so.
+    let unseen = pigment.rect(5, 5, 1, 1)
     print("CASE {which}")
     match which {
-        "fetch.from_window" => pigment.fetch(mut b, mut r, out, l, part) else |_| {},
-        "store.to_reader" => pigment.store(mut back, l, pigment.BGRA, b, part) else |_| {},
+        "fetch.from_window" => pigment.fetch(mut b, mut r, out, l, unseen) else |_| {},
+        "store.to_reader" => pigment.store(mut back, l, pigment.BGRA, b, unseen) else |_| {},
         "store.order_high" => pigment.store(mut out, l, 3, b, part) else |_| {},
         "store.order_low" => pigment.store(mut out, l, -1, b, part) else |_| {},
-        "store.order_unseen" =>
-            pigment.store(mut out, l, 7, b, pigment.rect(5, 5, 1, 1)) else |_| {},
+        "store.order_unseen" => pigment.store(mut out, l, 7, b, unseen) else |_| {},
         _ => {},
     }
     print("SURVIVED {which}")
