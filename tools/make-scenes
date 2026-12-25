@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Draw the test scenes without pigment, or say whether the stored pictures are what this draws.
+
+    python3 -I tools/make-scenes            write tests/scenes/*.px
+    python3 -I tools/make-scenes --check    compare them instead
+
+It is written from docs/PIXELS.md, the comments of the public functions and font/spleen-8x16.bdf. It works one
+pixel at a time with exact fractions and shares nothing with the library. tests/scenes/main.lu draws the same
+scenes with pigment, and tools/check-scenes compares the two.
+
+A stored picture is text: its size and format, then a line for each row of pixels. A pixel is eight hexadecimal
+digits, 0xAARRGGBB, multiplied by alpha; `5*ff000000` is the same pixel five times.
+"""
+import re
+import sys
+from fractions import Fraction
+from math import floor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = ROOT / "tests" / "scenes"
+BGRA, BGRX = "BGRA", "BGRX"
+
+
+# --- one pixel
+
+def nearest(product):
+    """A product of two bytes over 255, to the nearest integer. There is never a tie."""
+    return floor(Fraction(product, 255) + Fraction(1, 2))
+
+
+def channels(p):
+    return [p >> s & 255 for s in (24, 16, 8, 0)]
+
+
+def word(a, r, g, b):
+    return a * 2 ** 24 + r * 2 ** 16 + g * 2 ** 8 + b
+
+
+def rgba(r, g, b, a=255):
+    """A colour as people write it, multiplied by its alpha."""
+    return word(a, *(nearest(v * a) for v in (r, g, b)))
+
+
+def scaled(p, k):
+    return word(*(nearest(v * k) for v in channels(p)))
+
+
+def over(s, d):
+    return (s + scaled(d, 255 - channels(s)[0])) % 2 ** 32
+
+
+def opaque(p):
+    return word(255, *channels(p)[1:])
+
+
+# --- pictures, and where to draw
+
+class Picture:
+    def __init__(self, w, h, format, of=lambda x, y: 0):
+        self.w, self.h, self.format = w, h, format
+        self.px = {(x, y): 0 for y in range(h) for x in range(w)}
+        for at in self.px:
+            self.put(*at, of(*at))
+
+    def put(self, x, y, p):
+        assert (x, y) in self.px
+        self.px[x, y] = opaque(p) if self.format == BGRX else p
+
+    def text(self):
+        out = [f"{self.w}x{self.h} {self.format}"]
+        for y in range(self.h):
+            runs = []
+            for x in range(self.w):
+                p = self.px[x, y]
+                if runs and runs[-1][1] == p:
+                    runs[-1][0] += 1
+                else:
+                    runs.append([1, p])
+            out.append(" ".join(f"{p:08x}" if n == 1 else f"{n}*{p:08x}" for n, p in runs))
+        return "\n".join(out) + "\n"
+
+
+def cells(r):
+    x, y, w, h = r
+    return [(i, j) for j in range(y, y + h) for i in range(x, x + w)]
+
+
+def holds(r, at):
+    return r[0] <= at[0] < r[0] + r[2] and r[1] <= at[1] < r[1] + r[3]
+
+
+class Area:
+    """A corner that positions count from, and the pixels that may be drawn."""
+
+    def __init__(self, on, left=0, top=0, allowed=None):
+        self.on, self.left, self.top = on, left, top
+        self.allowed = set(on.px) if allowed is None else allowed
+
+    def covered(self, r):
+        return {(self.left + x, self.top + y) for x, y in cells(r)} & self.allowed
+
+    def inside(self, r):
+        return Area(self.on, self.left + r[0], self.top + r[1], self.covered(r))
+
+    def clipped(self, r):
+        return Area(self.on, self.left, self.top, self.covered(r))
+
+    def each(self, x, y, r, source):
+        """(where on the bitmap, which pixel of the source) for a part of a source with its corner at x, y."""
+        for i, j in cells(r):
+            to = (self.left + x + i - r[0], self.top + y + j - r[1])
+            if to in self.allowed and (i, j) in source:
+                yield to, (i, j)
+
+    def fill(self, r, c):
+        for at in self.covered(r):
+            self.on.put(*at, c)
+
+    def tint(self, r, c):
+        for at in self.covered(r):
+            self.on.put(*at, over(c, self.on.px[at]))
+
+    def outline(self, r, thick, c):
+        x, y, w, h = r
+        for i, j in cells(r):
+            if min(i - x, x + w - 1 - i, j - y, y + h - 1 - j) < thick:
+                self.fill((i, j, 1, 1), c)
+
+    def blit(self, x, y, src, r):
+        for to, of in self.each(x, y, r, src.px):
+            self.on.put(*to, src.px[of])
+
+    def over(self, x, y, src, r, alpha):
+        for to, of in self.each(x, y, r, src.px):
+            self.on.put(*to, over(scaled(src.px[of], alpha), self.on.px[to]))
+
+    def stamp(self, x, y, mask, r, c):
+        for to, of in self.each(x, y, r, mask):
+            self.on.put(*to, over(scaled(c, mask[of]), self.on.px[to]))
+
+    def shift(self, r, dx, dy):
+        was = dict(self.on.px)
+        for x, y in self.covered(r):
+            if (x + dx, y + dy) in self.allowed:
+                self.on.put(x + dx, y + dy, was[x, y])
+
+    def cell(self, x, y, code, ink, paper):
+        for i, j in cells((0, 0, 8, 16)):
+            self.fill((x + i, y + j, 1, 1), over(ink, paper) if lit(code, i, j) else paper)
+
+    def text(self, x, y, words, ink):
+        for n, ch in enumerate(words):
+            for i, j in cells((0, 0, 8, 16)):
+                if lit(ord(ch), i, j):
+                    self.tint((x + n * 8 + i, y + j, 1, 1), ink)
+
+
+FONT = {}
+for part in re.findall(r"(?s)STARTCHAR.*?ENDCHAR", (ROOT / "font" / "spleen-8x16.bdf").read_text()):
+    FONT[int(re.search(r"ENCODING (\d+)", part)[1])] = [int(x, 16) for x in part.split("BITMAP")[1].split()[:16]]
+
+
+def lit(code, x, y):
+    return FONT.get(code, FONT[ord("?")])[y] & 128 >> x != 0
+
+
+def whole(b):
+    return (0, 0, b.w, b.h)
+
+
+def compose(out, back, layers, damage):
+    """Each layer is (picture or colour, part, x, y, alpha, rectangles to read as opaque)."""
+    for x, y in {at for r in damage for at in cells(r)} & set(out.px):
+        out.put(x, y, back)
+        for image, r, left, top, alpha, solid in layers:
+            of = (x - left + r[0], y - top + r[1])
+            if not holds(r, of) or not isinstance(image, int) and of not in image.px:
+                continue
+            p = image if isinstance(image, int) else image.px[of]
+            if any(holds(o, of) for o in solid):
+                p = opaque(p)
+            out.put(x, y, over(scaled(p, alpha), out.px[x, y]))
+
+
+# --- the scenes
+
+def ramp(w, h, format):
+    return Picture(w, h, format, lambda x, y: rgba(
+        x * 255 // (w - 1), y * 255 // (h - 1), 128, (x + y) * 255 // (w + h - 2)))
+
+
+def fills():
+    b = Picture(40, 24, BGRX)
+    a = Area(b)
+    a.fill((0, 0, 40, 24), rgba(24, 32, 48))
+    a.fill((-5, -5, 12, 9), rgba(200, 0, 0))
+    a.fill((35, 20, 50, 50), rgba(0, 200, 0, 128))
+    a.fill((10, 6, 0, 5), rgba(255, 0, 255))
+    a.fill((10, 6, -4, 5), rgba(255, 0, 255))
+    a.outline((9, 4, 20, 14), 3, rgba(250, 250, 0))
+    a.outline((13, 8, 5, 5), 3, rgba(1, 2, 3))
+    a.outline((-3, 14, 10, 20), 2, rgba(255, 255, 255, 60))
+    return b
+
+
+def tints(format):
+    b = Picture(32, 20, format)
+    a = Area(b)
+    for i, alpha in enumerate((0, 1, 64, 127, 128, 191, 254, 255)):
+        a.tint((i * 4, 0, 4, 20), rgba(255, 128, 1, alpha))
+    a.tint((0, 5, 32, 5), rgba(0, 90, 255, 100))
+    a.fill((3, 12, 18, 4), rgba(80, 80, 80, 80))
+    for _ in range(10):
+        a.tint((0, 16, 40, 9), rgba(10, 250, 10, 1))
+    return b
+
+
+def words():
+    b = Picture(64, 40, BGRX)
+    a = Area(b)
+    r = ramp(64, 40, BGRX)
+    a.blit(0, 0, r, whole(r))
+    a.text(3, 2, "pigment", rgba(255, 255, 255))
+    a.clipped((0, 22, 30, 9)).text(-3, 19, "wide", rgba(255, 220, 0, 150))
+    a.text(28, 20, "\U0001f600", rgba(0, 0, 0))
+    a.cell(38, 19, 75, rgba(0, 0, 0, 128), rgba(255, 0, 0, 100))
+    a.cell(47, 20, 233, rgba(255, 255, 255), rgba(0, 60, 0))
+    a.cell(59, 30, 90, rgba(255, 255, 255), rgba(60, 0, 60))
+    return b
+
+
+def copies(format):
+    b = Picture(40, 24, format)
+    a = Area(b)
+    clear, full = ramp(16, 12, BGRA), ramp(10, 10, BGRX)
+    a.fill((0, 0, 40, 24), rgba(50, 50, 50, 50))
+    a.blit(2, 2, clear, whole(clear))
+    a.blit(14, 8, full, whole(full))
+    a.inside((20, 3, 12, 12)).blit(-2, 3, clear, (4, 2, 20, 20))
+    a.blit(32, 14, full, (-3, -3, 9, 14))
+    return b
+
+
+ODD = (0x10FFFFFF, 0x00FF00FF, 0x80FFFFFF, 0x01020304, 0xFEFFFFFF, 0x000000FF, 0x7F808182, 0xFF123456)
+
+
+def blends(format):
+    b = Picture(48, 24, format)
+    a = Area(b)
+    clear, full = ramp(16, 12, BGRA), ramp(10, 10, BGRX)
+    odd = Picture(4, 2, BGRA, lambda x, y: ODD[y * 4 + x])
+    a.fill((0, 0, 48, 24), rgba(90, 60, 30, 200))
+    a.over(1, 1, clear, whole(clear), 255)
+    a.over(10, 6, clear, whole(clear), 128)
+    a.over(20, 1, clear, whole(clear), 1)
+    a.over(28, 8, clear, whole(clear), 254)
+    a.over(30, 0, clear, whole(clear), 0)
+    a.over(8, 14, full, whole(full), 255)
+    a.over(40, 2, full, whole(full), 77)
+    a.over(43, 17, odd, whole(odd), 255)
+    a.over(43, 21, odd, whole(odd), 100)
+    return b
+
+
+def masks():
+    b = Picture(36, 20, BGRX)
+    a = Area(b)
+    a.fill((0, 0, 36, 20), rgba(200, 200, 180))
+    m = {(x, y): x * y * 255 // 225 for y in range(16) for x in range(16)}
+    for at in cells((2, 9, 5, 9)):
+        if at in m:
+            m[at] = 255
+    a.stamp(1, 1, m, (0, 0, 16, 16), rgba(255, 0, 0))
+    a.stamp(12, 3, m, (0, 0, 16, 16), rgba(0, 0, 255, 128))
+    a.stamp(25, -2, m, (5, 4, 30, 30), rgba(0, 0, 0))
+    return b
+
+
+def moved():
+    b = ramp(32, 24, BGRA)
+    a = Area(b)
+    a.shift((4, 4, 12, 10), 3, 2)
+    a.shift((10, 10, 20, 12), -5, -3)
+    c = a.clipped((2, 2, 28, 20))
+    c.shift((0, 0, 32, 24), 0, -4)
+    c.shift((0, 0, 32, 24), 0, 5)
+    c.shift((16, 0, 16, 9), 1, 0)
+    c.shift((0, 12, 32, 9), -1, 0)
+    c.shift((0, 0, 32, 24), 30, 0)
+    return b
+
+
+def desk():
+    wall = ramp(64, 40, BGRX)
+    one = Picture(30, 24, BGRX)
+    a = Area(one)
+    a.fill((0, 0, 30, 24), rgba(40, 44, 52))
+    a.fill((0, 0, 30, 8), rgba(82, 148, 226))
+    a.text(3, 7, "ab", rgba(230, 230, 230))
+    a.outline((0, 0, 30, 24), 1, rgba(10, 10, 10))
+    two = Picture(26, 22, BGRA)
+    a = Area(two)
+    a.fill((1, 0, 24, 22), rgba(200, 60, 60, 200))
+    a.fill((0, 1, 26, 20), rgba(200, 60, 60, 200))
+    a.text(4, 3, "Hi", rgba(255, 255, 255))
+    pointer = Picture(6, 8, BGRA)
+    for y in range(8):
+        far = y * 5 // 7
+        for x in range(far + 1):
+            pointer.put(x, y, rgba(0, 0, 0) if x in (0, far) or y == 7 else rgba(255, 255, 255))
+    return wall, one, two, pointer
+
+
+def desk_layers(x, y, px, py):
+    wall, one, two, pointer = desk()
+    shade = rgba(0, 0, 0, 90)
+    return [
+        (wall, whole(wall), 0, 0, 255, []),
+        (shade, (0, 0, 30, 24), x + 3, y + 3, 255, []),
+        (one, whole(one), x, y, 255, []),
+        (shade, (0, 0, 26, 22), 34, 15, 255, []),
+        (two, whole(two), 31, 12, 255, [(2, 2, 22, 18)]),
+        (pointer, whole(pointer), px, py, 255, []),
+    ]
+
+
+def desktop(x, y, px, py):
+    """Each is the finished screen, drawn from nothing, whatever way pigment comes to it."""
+    b = Picture(64, 40, BGRX)
+    compose(b, rgba(255, 0, 255), desk_layers(x, y, px, py), [(0, 0, 64, 40)])
+    return b
+
+
+def layers(format):
+    b = Picture(40, 24, format, lambda x, y: rgba(x * 6, y * 10, 99, 160))
+    clear, full = ramp(16, 12, BGRA), ramp(10, 10, BGRX)
+    compose(b, rgba(10, 200, 90, 100), [
+        (rgba(255, 255, 0), (7, 7, 20, 6), 4, 2, 128, []),
+        (clear, whole(clear), 2, 3, 128, [(3, 3, 6, 5)]),
+        (full, (2, -1, 20, 9), 14, 6, 200, []),
+        (clear, (4, 0, 12, 12), 20, 8, 255, [(6, 4, 4, 30), (8, 2, 5, 5)]),
+        (rgba(0, 0, 255, 60), (0, 0, 9, 40), 28, -5, 255, [(2, 9, 3, 6)]),
+        (full, whole(full), 5, 12, 0, []),
+    ], [(1, 1, 20, 14), (12, 6, 18, 14), (30, 0, 6, 24), (12, 6, 5, 5), (38, 22, 9, 9)])
+    return b
+
+
+SCENES = {
+    "fills": fills,
+    "tints": lambda: tints(BGRA),
+    "tints_opaque": lambda: tints(BGRX),
+    "words": words,
+    "copies": lambda: copies(BGRA),
+    "copies_opaque": lambda: copies(BGRX),
+    "blends": lambda: blends(BGRA),
+    "blends_opaque": lambda: blends(BGRX),
+    "masks": masks,
+    "moved": moved,
+    "desktop": lambda: desktop(4, 4, 25, 16),
+    "desktop_moved": lambda: desktop(12, 9, 44, 20),
+    "layers": lambda: layers(BGRA),
+    "layers_opaque": lambda: layers(BGRX),
+}
+
+
+def main():
+    check = sys.argv[1:] == ["--check"]
+    if sys.argv[1:] and not check:
+        raise SystemExit(__doc__)
+    bad = 0
+    for name, draw in SCENES.items():
+        path, made = HOME / f"{name}.px", draw().text()
+        if not check:
+            path.write_text(made)
+        elif not path.exists() or path.read_text() != made:
+            print(f"FAIL {name}: the stored picture is not what this draws")
+            bad += 1
+    for path in HOME.glob("*.px"):
+        if path.stem not in SCENES:
+            print(f"FAIL {path.name} is no scene")
+            bad += 1
+    print("RED" if bad else "GREEN", f"{len(SCENES)} scenes drawn with fractions")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
