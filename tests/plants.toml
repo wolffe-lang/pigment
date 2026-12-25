@@ -114,7 +114,7 @@ file = "rows/rows.lu"
 within = "fn pixels_at("
 edits = [["assert(at >= 0 && n >= 0 && at <= m.len && n <= m.len - at)", ""]]
 engine = "checked"
-red = ["put.after", "fill.after", "over.source", "bits.after"]
+red = ["put.after", "fill.after", "over.source", "tint.after", "glyph.after"]
 
 [[plant]]
 name = "do not check a range of coverage"
