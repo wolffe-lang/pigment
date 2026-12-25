@@ -20,3 +20,4 @@ rows.bits
 rows.bits_over
 rows.fill8
 rows.blit8
+rows.invalid

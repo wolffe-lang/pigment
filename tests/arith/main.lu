@@ -7,8 +7,8 @@ use reference
 
 fn worked() -> int ! {no_memory} {
     var r = check.row("arith.worked")
-    var d = rows.alloc(64)?
-    var s = rows.alloc(64)?
+    var d = rows.pixels(16)?
+    var s = rows.pixels(16)?
     // Half-transparent white over black: nothing shows through, so 0x80.
     // Half-transparent black over white: 255 * 127 / 255 is 127, and alpha adds up.
     // Clear over a grey of 200: still 200; dividing by 256 would give 199.
@@ -25,15 +25,15 @@ fn worked() -> int ! {no_memory} {
     for i in 0..5 {
         check.same(mut r, rows.peek(d, i) as int, want[i], i, 0)
     }
-    rows.end(take d)
-    rows.end(take s)
+    rows.end_pixels(take d)
+    rows.end_pixels(take s)
     check.close(r)
 }
 
 fn products(full: bool) -> int ! {no_memory} {
     var r = check.row("arith.products")
-    var d = rows.alloc(1024)?
-    var s = rows.alloc(1024)?
+    var d = rows.pixels(256)?
+    var s = rows.pixels(256)?
     for a in 0..256 {
         if !full && a > 1 && a < 254 && a != 127 && a != 128 {
             continue
@@ -48,8 +48,8 @@ fn products(full: bool) -> int ! {no_memory} {
             check.same(mut r, rows.peek(d, v) as int, want, a, v)
         }
     }
-    rows.end(take d)
-    rows.end(take s)
+    rows.end_pixels(take d)
+    rows.end_pixels(take s)
     check.close(r)
 }
 

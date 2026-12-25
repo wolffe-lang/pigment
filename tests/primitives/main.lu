@@ -12,17 +12,19 @@ const OPAQUE: int = 0xff000000
 const KINDS: int = 17
 
 struct Bench {
-    d: rows.Memory,
-    s: rows.Memory,
+    d: rows.Pixels,
+    s: rows.Pixels,
+    m: rows.Coverage,
     under: List[int],
     source: List[int],
     seed: int,
 }
 
 fn bench(seed: int) -> Bench ! {no_memory} {
-    let d = rows.alloc(ROOM * 4)?
-    let s = rows.alloc(ROOM * 4)?
-    Bench { d: d, s: s, under: List[int](), source: List[int](), seed: seed }
+    let d = rows.pixels(ROOM)?
+    let s = rows.pixels(ROOM)?
+    let m = rows.coverage(ROOM)?
+    Bench { d: d, s: s, m: m, under: List[int](), source: List[int](), seed: seed }
 }
 
 // New pixels in both blocks, and the same values in the two lists.
@@ -39,7 +41,7 @@ fn deal(mut b: Bench) {
     }
 }
 
-// New coverage in the source block.
+// New coverage, and the same values in place of the source pixels.
 fn deal8(mut b: Bench) {
     (mut b.source).reset()
     for i in 0..ROOM {
@@ -51,7 +53,7 @@ fn deal8(mut b: Bench) {
             _ => any,
         }
         (mut b.source).push(v)
-        rows.put8(mut b.s, i, v)
+        rows.put8(mut b.m, i, v)
     }
 }
 
@@ -142,7 +144,7 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         11 => rows.over_faded(mut b.d, at, b.s, from, n, k, 0, 0),
         12 => rows.over_faded(mut b.d, at, b.s, from, n, k, op, op),
         13 => rows.tint(mut b.d, at, n, w, 0),
-        14 => rows.stamp(mut b.d, at, b.s, from, n, w, 0),
+        14 => rows.stamp(mut b.d, at, b.m, from, n, w, 0),
         15 => rows.bits(mut b.d, at, n, pattern, w, o),
         _ => rows.bits_over(mut b.d, at, n, pattern, w, 0),
     }
@@ -178,10 +180,11 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
     }
 }
 
-// The two loops over coverage. Their blocks hold bytes, not pixels.
-fn coverage(mut b: Bench, full: bool) -> int {
+// The two loops over coverage alone.
+fn masks(mut b: Bench, full: bool) -> int ! {no_memory} {
     var f = check.row("rows.fill8")
     var c = check.row("rows.blit8")
+    var d = rows.coverage(ROOM)?
     for n in 0..71 {
         if !full && n % 9 != 0 && n > 2 {
             continue
@@ -190,30 +193,78 @@ fn coverage(mut b: Bench, full: bool) -> int {
         let from = check.below(mut b.seed, 8)
         let v = check.below(mut b.seed, 256)
         for i in 0..ROOM {
-            rows.put8(mut b.s, i, i * 2 + 1)
-            rows.put8(mut b.d, i, 200 - i)
+            rows.put8(mut b.m, i, i * 2 + 1)
+            rows.put8(mut d, i, 200 - i)
         }
-        rows.blit8(mut b.d, at, b.s, from, n)
+        rows.blit8(mut d, at, b.m, from, n)
         for i in 0..ROOM {
             let inside = i >= at && i < at + n
             check.same(
                 mut c,
-                rows.peek8(b.d, i),
+                rows.peek8(d, i),
                 if inside then (from + i - at) * 2 + 1 else 200 - i,
                 n,
                 i,
             )
-            rows.put8(mut b.d, i, 200 - i)
+            rows.put8(mut d, i, 200 - i)
         }
-        rows.fill8(mut b.d, at, n, v)
+        rows.fill8(mut d, at, n, v)
         for i in 0..ROOM {
             let inside = i >= at && i < at + n
-            check.same(mut f, rows.peek8(b.d, i), if inside then v else 200 - i, n, i)
+            check.same(mut f, rows.peek8(d, i), if inside then v else 200 - i, n, i)
         }
     }
+    rows.end_coverage(take d)
     let one = check.close(f)
     let two = check.close(c)
     one + two
+}
+
+// Nothing but pixels no honest program makes: colour far above alpha, over
+// destinations as bad. Every blend must finish, give the defined answer, and
+// leave the pixels on both sides alone.
+fn invalid(mut b: Bench) -> int {
+    var r = check.row("rows.invalid")
+    let nasty: List[int] = [
+        0x00ffffff,
+        0x01ffffff,
+        0x7fffffff,
+        0xfeffffff,
+        0x00000001,
+        0x0000ff00,
+        0x80ff00ff,
+    ]
+    for case in 0..35 {
+        let blend = case % 5
+        let word = nasty[case / 5]
+        for i in 0..ROOM {
+            rows.put(mut b.d, i, nasty[(i + case) % 7] as u32)
+            rows.put(mut b.s, i, nasty[(i * 3 + case) % 7] as u32)
+            rows.put8(mut b.m, i, (i * 5 + case) % 256)
+        }
+        match blend {
+            0 => rows.over(mut b.d, 9, b.s, 9, 20, 0, 0),
+            1 => rows.over_faded(mut b.d, 9, b.s, 9, 20, 77, 0, 0),
+            2 => rows.tint(mut b.d, 9, 20, word as u32, 0),
+            3 => rows.stamp(mut b.d, 9, b.m, 9, 20, word as u32, 0),
+            _ => rows.bits_over(mut b.d, 9, 20, 0xfffff, word as u32, 0),
+        }
+        for i in 0..ROOM {
+            let was = nasty[(i + case) % 7]
+            let s = nasty[(i * 3 + case) % 7]
+            var want = was
+            if i >= 9 && i < 29 {
+                want = match blend {
+                    0 => reference.over(s, was),
+                    1 => reference.over(reference.scaled(s, 77), was),
+                    3 => reference.over(reference.scaled(word, (i * 5 + case) % 256), was),
+                    _ => reference.over(word, was),
+                }
+            }
+            check.same(mut r, rows.peek(b.d, i) as int, want, case, i)
+        }
+    }
+    check.close(r)
 }
 
 fn main() -> !int {
@@ -235,9 +286,11 @@ fn main() -> !int {
         }
         bad += check.close(r)
     }
-    bad += coverage(mut b, full)
-    rows.end(take b.d)
-    rows.end(take b.s)
+    bad += masks(mut b, full)?
+    bad += invalid(mut b)
+    rows.end_pixels(take b.d)
+    rows.end_pixels(take b.s)
+    rows.end_coverage(take b.m)
     print("DONE primitives")
     if bad == 0 then 0 else 1
 }

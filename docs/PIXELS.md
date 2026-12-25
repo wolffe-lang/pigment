@@ -39,4 +39,4 @@ So a source with alpha 0 and colour 0 changes nothing, alpha 255 replaces, and a
 **Colour greater than alpha.** Such a pixel is not valid, but memory shared with another program can hold one. The
 addition in "source over destination" is the 32-bit sum of the two whole pixels, modulo 2^32. For valid pixels no channel
 can overflow, so that is the same as adding channel by channel. For others the answer is defined, looks wrong, and stays
-inside that pixel.
+inside that pixel. Blending never stops the program because of a pixel's value.

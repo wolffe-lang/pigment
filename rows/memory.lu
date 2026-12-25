@@ -1,5 +1,6 @@
 //! `pigment.rows` is the one module that touches raw memory. This file owns
-//! the blocks; `rows.lu` has the loops.
+//! the blocks; `rows.lu` has the loops. A caller names a run of pixels by its
+//! block, a position and a length, passed down at each call and never kept.
 //!
 //! What must hold, by number, in every `# Safety:` comment of the module:
 //!
@@ -11,25 +12,53 @@
 
 import c "stdlib.h"
 
-/// A block of pixel memory that this program alone uses.
-pub(pkg) struct Memory {
+/// A block of pixels that this program alone uses.
+pub(pkg) struct Pixels {
     base: u64,
-    bytes: int,
+    len: int,
 }
 
-/// A block of zeros. Zero bytes is a block that holds nothing.
-pub(pkg) fn alloc(bytes: int) -> Memory ! {no_memory} {
-    assert(bytes >= 0)
+/// A block of coverage, one byte a pixel, that this program alone uses.
+pub(pkg) struct Coverage {
+    base: u64,
+    len: int,
+}
+
+// A zeroed block, never of zero bytes, so that null can only mean failure.
+fn zeroed(bytes: int) -> u64 {
     // # Safety: calloc gives null or a zeroed block of at least this size (5).
-    let base = unsafe { c.calloc((bytes + 16) as uint, 1) as u64 }
-    if base == 0 then return no_memory
-    Memory { base: base, bytes: bytes }
+    unsafe { c.calloc((bytes + 16) as uint, 1) as u64 }
 }
 
-/// Give the block back.
-pub(pkg) fn end(take m: Memory) {
-    // # Safety: `take` ends the caller's use of the block (3).
+fn free(base: u64) {
+    // # Safety: only the two `end` functions call this, once a block (3).
     unsafe {
-        c.free(m.base as *u8)
+        c.free(base as *u8)
     }
+}
+
+/// n pixels of zero.
+pub(pkg) fn pixels(n: int) -> Pixels ! {no_memory} {
+    assert(n >= 0)
+    let base = zeroed(n * 4)
+    if base == 0 then return no_memory
+    Pixels { base: base, len: n }
+}
+
+/// n bytes of zero coverage.
+pub(pkg) fn coverage(n: int) -> Coverage ! {no_memory} {
+    assert(n >= 0)
+    let base = zeroed(n)
+    if base == 0 then return no_memory
+    Coverage { base: base, len: n }
+}
+
+/// Give the pixels back.
+pub(pkg) fn end_pixels(take m: Pixels) {
+    free(m.base)
+}
+
+/// Give the coverage back.
+pub(pkg) fn end_coverage(take m: Coverage) {
+    free(m.base)
 }
