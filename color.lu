@@ -62,3 +62,15 @@ pub fn hex(text: str) -> Color ! {bad_color} {
 pub fn word_of(c: Color) -> int {
     c.word
 }
+
+// The pixel one colour makes over another: source over destination, for a
+// colour used many times.
+fn laid(c: Color, under: Color) -> int {
+    let rest = 255 - (c.word >> 24)
+    var out: int = 0
+    for i in 0..4 {
+        let place = i * 8
+        out += (c.word >> place & 255) + times(under.word >> place & 255, rest) << place
+    }
+    out
+}

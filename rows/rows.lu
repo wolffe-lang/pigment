@@ -275,6 +275,18 @@ pub(pkg) fn stamp(mut d: Pixels, at: int, m: Coverage, from: int, n: int, word: 
     }
 }
 
+// The pixels a glyph lands on and the bytes it is made of, once both are known
+// to exist (1): their addresses.
+fn glyph_at(d: Pixels, at: int, step: int, f: Coverage, from: int, left: int, n: int, h: int) -> (
+    u64,
+    u64,
+) {
+    let fa = coverage_at(f, from, h)
+    assert(n >= 0 && n <= 8 && left >= 0 && left <= 8 - n && step >= n && step <= d.len)
+    let da = pixels_at(d, at, if h == 0 then 0 else (h - 1) * step + n)
+    (da, fa)
+}
+
 /// Draw part of a glyph whose rows are bytes of `f`, the leftmost pixel
 /// highest: h rows from byte `from`, in each the n pixels after the first
 /// `left` (of 8). The rows land `step` pixels apart, the first at `at`. A pixel
@@ -291,7 +303,22 @@ pub(pkg) fn glyph(
     h: int,
     ink: u32,
     paper: u32,
-) {}
+) {
+    let (da, fa) = glyph_at(d, at, step, f, from, left, n, h)
+    let differ = ink ^ paper
+    // # Safety: glyph_at checked both ranges (1); they are blocks of two kinds (2).
+    unsafe {
+        let dst = da as *u32
+        let font = fa as *u8
+        for y in 0..h {
+            let row = font[y] as int
+            for x in 0..n {
+                let on = (row >> 7 - left - x & 1) as wrapping[u32]
+                dst[y * step + x] = paper ^ differ & (0 - on) as u32
+            }
+        }
+    }
+}
 
 /// The same, with `ink` over the destination where a bit is set and nothing
 /// where it is not.
@@ -307,4 +334,21 @@ pub(pkg) fn glyph_over(
     h: int,
     ink: u32,
     set_d: u32,
-) {}
+) {
+    let (da, fa) = glyph_at(d, at, step, f, from, left, n, h)
+    let p = ink as wrapping[u32]
+    // # Safety: glyph_at checked both ranges (1); they are blocks of two kinds (2).
+    unsafe {
+        let dst = da as *u32
+        let font = fa as *u8
+        for y in 0..h {
+            let row = font[y] as int
+            for x in 0..n {
+                if row >> 7 - left - x & 1 == 1 {
+                    let i = y * step + x
+                    dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
+                }
+            }
+        }
+    }
+}

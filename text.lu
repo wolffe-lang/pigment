@@ -18,10 +18,59 @@ pub struct Font {
     count: int,
 }
 
+// The value of a lower-case hexadecimal digit.
+fn nibble(b: byte) -> int {
+    let v = b as int
+    if v < 58 then v - 48 else v - 87
+}
+
 /// Unpack the console's font, about 16 KB. Once is enough for a program.
 pub fn console_font() -> Font ! {no_memory} {
-    let bits = rows.coverage(16)?
-    Font { bits: bits, first: [0], place: [0], count: if GLYPHS.len > RUNS.len then 1 else 0 }
+    // Local names: lupin 0.1.64 calls no method on a constant.
+    let runs = RUNS
+    let glyphs = GLYPHS
+    var first = List[int]()
+    var place = List[int]()
+    var count: int = 0
+    var odd = false
+    for word in runs.words() {
+        // The font is made by our own tool, so a word is always a number.
+        let v = word.to_int() else 0
+        if odd {
+            count += v
+        } else {
+            (mut first).push(v)
+            (mut place).push(count)
+        }
+        odd = !odd
+    }
+    var bits = rows.coverage(count * CELL_H)?
+    for i in 0..count * CELL_H {
+        rows.put8(
+            mut bits,
+            i,
+            nibble(glyphs.bytes()[i * 2]) * 16 + nibble(glyphs.bytes()[i * 2 + 1]),
+        )
+    }
+    Font { bits: bits, first: first, place: place, count: count }
+}
+
+// The number of a code point's glyph, or of the question mark's.
+fn glyph_of(f: Font, cp: int) -> int {
+    var low: int = 0
+    var high = f.first.len
+    // The last run that starts at or before cp is in low..high.
+    while high - low > 1 {
+        let middle = (low + high) / 2
+        if f.first[middle] <= cp {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+    let end = if low + 1 < f.first.len then f.place[low + 1] else f.count
+    if cp < f.first[low] || cp - f.first[low] >= end - f.place[low] then return 63 - f.first[0]
+    f.place[low] + cp - f.first[low]
 }
 
 /// Give the font's memory back.
@@ -31,9 +80,38 @@ pub fn end_font(take f: Font) {
 
 /// Draw one character in its cell: the whole cell in `paper`, then the
 /// character in `ink` over it. A code point the font lacks draws as `?`.
-pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {}
+pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {
+    let c = fit(a, x, y, rect(0, 0, CELL_W, CELL_H), CELL_W, CELL_H)
+    if c.w == 0 then return
+    let set = top_byte(dst)
+    let from = glyph_of(f, cp) * CELL_H + c.y
+    let on = laid(ink, paper) as u32 | set
+    let off = paper.word as u32 | set
+    rows.glyph(mut dst.px, c.top * dst.w + c.left, dst.w, f.bits, from, c.x, c.w, c.h, on, off)
+}
 
 /// Draw one line of characters over what is there, and answer its width.
 pub fn text(mut dst: Bitmap, a: Area, x: int, y: int, s: str, f: Font, ink: Color) -> int {
-    0
+    let set = top_byte(dst)
+    var across: int = 0
+    for ch in s.chars() {
+        let c = fit(a, plus(x, across), y, rect(0, 0, CELL_W, CELL_H), CELL_W, CELL_H)
+        if c.w > 0 {
+            let from = glyph_of(f, ch as int) * CELL_H + c.y
+            rows.glyph_over(
+                mut dst.px,
+                c.top * dst.w + c.left,
+                dst.w,
+                f.bits,
+                from,
+                c.x,
+                c.w,
+                c.h,
+                ink.word as u32,
+                set,
+            )
+        }
+        across += CELL_W
+    }
+    across
 }
