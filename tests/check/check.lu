@@ -1,0 +1,65 @@
+//! What every row program shares: generated input, and one line a row.
+
+/// The next number of a fixed sequence, 0 to 2^31 - 1.
+pub fn next(mut state: int) -> int {
+    state = (state * 1103515245 + 12345) % 2147483648
+    state
+}
+
+/// 0 to n - 1, from the sequence's better high bits.
+pub fn below(mut state: int, n: int) -> int {
+    next(mut state) / 256 % n
+}
+
+/// A pixel. Most are valid; one in four is any 32-bit number at all. Alpha 0
+/// and 255 come up often, since they are where the mistakes are.
+pub fn word(mut state: int) -> int {
+    let kind = below(mut state, 8)
+    if kind < 2 {
+        return below(mut state, 65536) * 65536 + below(mut state, 65536)
+    }
+    let any = below(mut state, 256)
+    let a: int = match kind {
+        2 => 0,
+        3 => 255,
+        _ => any,
+    }
+    let r = below(mut state, a + 1)
+    let g = below(mut state, a + 1)
+    let b = below(mut state, a + 1)
+    a * 16777216 + r * 65536 + g * 256 + b
+}
+
+/// What a row found.
+pub struct Row {
+    pub name: str,
+    pub cases: int,
+    pub bad: int,
+    pub first: str,
+}
+
+/// A row with nothing seen yet.
+pub fn row(name: str) -> Row {
+    Row { name: name, cases: 0, bad: 0, first: "" }
+}
+
+/// Compare one value; remember the first that differs.
+pub fn same(mut r: Row, got: int, want: int, a: int, b: int) {
+    r.cases += 1
+    if got != want {
+        if r.bad == 0 {
+            r.first = "got {got} want {want} at {a},{b}"
+        }
+        r.bad += 1
+    }
+}
+
+/// Print the row's line. A row that compared nothing has failed.
+pub fn close(r: Row) -> int {
+    if r.bad == 0 && r.cases > 0 {
+        print("PASS {r.name} cases={r.cases}")
+        return 0
+    }
+    print("FAIL {r.name} cases={r.cases} bad={r.bad} {r.first}")
+    1
+}

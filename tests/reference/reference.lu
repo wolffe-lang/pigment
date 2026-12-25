@@ -1,0 +1,42 @@
+//! The slow reference: docs/PIXELS.md, one channel at a time, in checked
+//! arithmetic with real division. It must share nothing with `rows/`.
+
+/// x / 255 to the nearest integer.
+pub fn q(x: int) -> int {
+    (2 * x + 255) / 510
+}
+
+/// Blue is channel 0, then green, red and alpha.
+pub fn channel(p: int, i: int) -> int {
+    match i {
+        0 => p % 256,
+        1 => p / 256 % 256,
+        2 => p / 65536 % 256,
+        _ => p / 16777216,
+    }
+}
+
+/// A pixel from its channels.
+pub fn pixel(a: int, r: int, g: int, b: int) -> int {
+    a * 16777216 + r * 65536 + g * 256 + b
+}
+
+/// Every channel times k / 255.
+pub fn scaled(p: int, k: int) -> int {
+    pixel(q(channel(p, 3) * k), q(channel(p, 2) * k), q(channel(p, 1) * k), q(channel(p, 0) * k))
+}
+
+/// Source over destination: the sum of whole pixels, modulo 2^32.
+pub fn over(s: int, d: int) -> int {
+    (s + scaled(d, 255 - channel(s, 3))) % 4294967296
+}
+
+/// The same colour bits with alpha 255.
+pub fn opaque(p: int) -> int {
+    p % 16777216 + 4278190080
+}
+
+/// Red and blue exchanged.
+pub fn swapped(p: int) -> int {
+    pixel(channel(p, 3), channel(p, 0), channel(p, 1), channel(p, 2))
+}
