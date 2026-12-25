@@ -61,6 +61,7 @@ fn some(mut seed: int, room: int, least: int, spread: int) -> pigment.Rect {
 
 // The pixel at x, y after the background and every layer.
 fn want(
+    arcs: List[int],
     pics: List[Pic],
     which: List[int],
     layers: List[pigment.Layer],
@@ -89,7 +90,16 @@ fn want(
         if in_any(layers[i].opaque, sx, sy) {
             s = reference.opaque(s)
         }
-        p = reference.over(reference.scaled(s, layers[i].alpha), p)
+        s = reference.scaled(s, layers[i].alpha)
+        if layers[i].hole.at.w > 0 &&
+            layers[i].hole.at.h > 0 &&
+            cover(arcs, layers[i].hole, x, y) == 255 {
+            continue
+        }
+        if layers[i].round.at.w > 0 && layers[i].round.at.h > 0 {
+            s = reference.scaled(s, cover(arcs, layers[i].round, x, y))
+        }
+        p = reference.over(s, p)
         if opaque {
             p = reference.opaque(p)
         }
@@ -97,7 +107,19 @@ fn want(
     p
 }
 
-fn a_layer(id: int, mut seed: int) -> pigment.Layer {
+fn cover(arcs: List[int], s: pigment.Round, x: int, y: int) -> int {
+    reference.covered(arcs, x - s.at.x, y - s.at.y, s.at.w, s.at.h, s.radius)
+}
+
+// A shape near the output, or as often none.
+fn shape(mut seed: int) -> pigment.Round {
+    let r = some(mut seed, 14, 4, 18)
+    let radius = check.below(mut seed, 8)
+    if check.below(mut seed, 2) == 0 then return pigment.round(pigment.rect(3, 3, 0, 5), radius)
+    pigment.round(r, radius)
+}
+
+fn a_layer(id: int, mut seed: int, cut: bool) -> pigment.Layer {
     let part = some(mut seed, 6, 3, 14)
     let x = check.below(mut seed, 26) - 6
     let y = check.below(mut seed, 18) - 5
@@ -107,18 +129,23 @@ fn a_layer(id: int, mut seed: int) -> pigment.Layer {
     for _ in 0..check.below(mut seed, 3) {
         (mut l.opaque).push(some(mut seed, 8, 1, 8))
     }
+    if cut {
+        l.round = shape(mut seed)
+        l.hole = shape(mut seed)
+    }
     l
 }
 
 // Generated scenes: pictures of every kind, layers that overlap and hang over
 // the sides, damage in pieces that overlap.
-fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
-    var row = check.row("compose.scenes")
-    var seed: int = 20261225
+fn scenes(full: bool, cut: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row(if cut then "compose.cut" else "compose.scenes")
+    var seed: int = if cut then 99 else 20261225
+    let arcs = reference.corners(if cut then 7 else 0)
     var changed: int = 0
     let rounds = if full then 500 else 6
     for case in 0..rounds {
-        var r = pigment.renderer_of(64)?
+        var r = pigment.renderer_of(64, 20)?
         var pics = List[Pic]()
         for kind in 0..3 {
             let p = picture(mut r, kind, mut seed)?
@@ -128,7 +155,7 @@ fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
         var which = List[int]()
         for _ in 0..check.below(mut seed, 6) {
             let k = check.below(mut seed, 3)
-            let l = a_layer(pics[k].id, mut seed)
+            let l = a_layer(pics[k].id, mut seed, cut)
             (mut layers).push(copy l)
             (mut which).push(k)
         }
@@ -150,7 +177,7 @@ fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
             for x in 0..W {
                 var p = was[y * W + x]
                 if in_any(damage, x, y) {
-                    p = want(pics, which, layers, pigment.word_of(back), opaque, x, y)
+                    p = want(arcs, pics, which, layers, pigment.word_of(back), opaque, x, y)
                 }
                 check.same(mut row, pigment.pixel(out, x, y), p, case, y * 100 + x)
                 if p != was[y * W + x] {
@@ -170,7 +197,7 @@ fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
 fn frames(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.frames")
     var seed: int = 4242
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     var out = pigment.bitmap(W, H, pigment.BGRX)?
     var fresh = pigment.bitmap(W, H, pigment.BGRX)?
     // They start out different, or two that nobody drew on would look alike.
@@ -256,7 +283,7 @@ fn drawn(mut r: pigment.Renderer, mut out: pigment.Bitmap, layers: List[pigment.
 // Numbers: each its own, never used again, and a wrong one found in time.
 fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.numbers")
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     var out = pigment.bitmap(W, H, pigment.BGRA)?
     var a = pigment.bitmap(3, 2, pigment.BGRA)?
     pigment.poke(mut a, 2, 1, 1234)
@@ -317,7 +344,7 @@ fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
 // What cannot be seen is not drawn: the pixels to be drawn are counted.
 fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.skips")
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     let a = pigment.bitmap(20, 10, pigment.BGRA)?
     let b = pigment.bitmap(20, 10, pigment.BGRX)?
     let clear = pigment.add_image(mut r, take a)
@@ -359,10 +386,46 @@ fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     check.close(row)
 }
 
+// A cut layer hides what it covers fully, and nothing else.
+fn cut_skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.cut_skips")
+    var r = pigment.renderer_of(64, 20)?
+    let b = pigment.bitmap(20, 12, pigment.BGRX)?
+    let full = pigment.add_image(mut r, take b)
+    let colour = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
+    let arcs = reference.corners(5)
+    let all = [pigment.rect(0, 0, 100, 50)]
+    // The pixels of the four corners that something can be seen through.
+    var clear: int = 0
+    for i in 0..240 {
+        if reference.covered(arcs, i % 20, i / 20, 20, 12, 5) < 255 {
+            clear += 1
+        }
+    }
+    let shape = pigment.round(pigment.rect(10, 10, 20, 12), 5)
+    var window = pigment.layer(full, pigment.rect(0, 0, 20, 12), 10, 10)
+    window.round = copy shape
+    check.same(mut row, pigment.planned(r, 100, 50, [copy window], all), 5000 + clear, 0, 0)
+    // A border under it: 24 by 16 with square corners, less what the window covers.
+    var border = pigment.layer(colour, pigment.rect(0, 0, 24, 16), 8, 8)
+    border.hole = copy shape
+    check.same(
+        mut row,
+        pigment.planned(r, 100, 50, [copy border, copy window], all),
+        5000 + clear,
+        1,
+        0,
+    )
+    // By itself the border leaves the background showing in the hole.
+    check.same(mut row, pigment.planned(r, 100, 50, [copy border], all), 5000, 2, 0)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
 // Numbers from the ends of the range.
 fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var row = check.row("compose.extremes")
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     var out = pigment.bitmap(W, H, pigment.BGRA)?
     let b = pigment.bitmap(IW, IH, pigment.BGRX)?
     let image = pigment.add_image(mut r, take b)
@@ -384,6 +447,14 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
         (mut here.opaque).push(pigment.rect(v, v, high, high))
     }
     (mut layers).push(copy here)
+    for v in [low, high] {
+        var cut = pigment.layer(colour, pigment.rect(0, 0, W, H), 0, 0)
+        cut.round = pigment.round(pigment.rect(v, v, high, high), high)
+        (mut layers).push(copy cut)
+        cut = pigment.layer(colour, pigment.rect(0, 0, W, H), 0, 0)
+        cut.hole = pigment.round(pigment.rect(-high / 2, -high / 2, high, high), v)
+        (mut layers).push(copy cut)
+    }
     // Two whose part and opaque rectangle lie as far left as there is, and say
     // something about the pixels at 2, 3 all the same.
     let ghost = pigment.solid(mut r, pigment.rgba(255, 0, 0, 0))?
@@ -413,11 +484,13 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
 
 fn main() -> !int {
     let full = env_args().len > 0
-    let one = scenes(full)?
+    let one = scenes(full, false)?
+    let cut = scenes(full, true)?
+    let six = cut_skips()?
     let two = frames(full)?
     let three = numbers()?
     let four = skips()?
     let five = extremes()?
     print("DONE compose")
-    if one + two + three + four + five == 0 then 0 else 1
+    if one + two + three + four + five + six + cut == 0 then 0 else 1
 }

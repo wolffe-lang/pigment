@@ -66,3 +66,10 @@ store.pool_rules
 store.then_fetch
 store.device
 store.outside
+compose.cut
+compose.cut_skips
+round.covered
+round.fill
+round.outline
+round.places
+round.extremes

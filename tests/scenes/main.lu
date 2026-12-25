@@ -204,7 +204,7 @@ fn moved() -> () ! pigment.BitmapError {
 
 // A small screen: two windows with shadows, one seen through, and a pointer.
 fn desktops(f: pigment.Font) -> () ! {no_memory, bad_size, bad_format, unknown_image} {
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     let sheet = ramp(64, 40, pigment.BGRX)?
     let wall = pigment.add_image(mut r, take sheet)
     var one = pigment.bitmap(30, 24, pigment.BGRX)?
@@ -264,7 +264,77 @@ fn desktops(f: pigment.Font) -> () ! {no_memory, bad_size, bad_format, unknown_i
     ]
     pigment.compose(mut r, mut out, back, layers, damage, 1)?
     finish("desktop_moved", take out, pigment.BGRX)
+    round_windows(mut r, wall, left, right)?
     pigment.end_renderer(take r)
+}
+
+// Two windows whose borders and contents have round corners.
+fn round_windows(mut r: pigment.Renderer, wall: int, left: int, right: int) -> () ! {
+    no_memory,
+    bad_size,
+    bad_format,
+    unknown_image,
+} {
+    let orange = pigment.solid(mut r, pigment.rgb(240, 150, 40))?
+    let green = pigment.solid(mut r, pigment.rgb(90, 220, 90))?
+    let screen = pigment.rect(0, 0, 64, 40)
+    var layers = [pigment.layer(wall, screen, 0, 0)]
+    var border = pigment.layer(orange, pigment.rect(0, 0, 34, 28), 1, 2)
+    border.round = pigment.round(pigment.rect(1, 2, 34, 28), 9)
+    border.hole = pigment.round(pigment.rect(3, 4, 30, 24), 7)
+    (mut layers).push(copy border)
+    var content = pigment.layer(left, pigment.rect(0, 0, 30, 24), 3, 4)
+    content.round = pigment.round(pigment.rect(3, 4, 30, 24), 7)
+    (mut layers).push(copy content)
+    var rim = pigment.layer(green, pigment.rect(0, 0, 28, 24), 30, 11)
+    rim.alpha = 200
+    rim.round = pigment.round(pigment.rect(30, 11, 28, 24), 6)
+    rim.hole = pigment.round(pigment.rect(31, 12, 26, 22), 5)
+    (mut layers).push(copy rim)
+    var glass = pigment.layer(right, pigment.rect(0, 0, 26, 22), 31, 12)
+    glass.alpha = 200
+    (mut glass.opaque).push(pigment.rect(2, 2, 22, 18))
+    glass.round = pigment.round(pigment.rect(31, 12, 26, 22), 5)
+    (mut layers).push(copy glass)
+    let back = pigment.rgb(255, 0, 255)
+    var out = pigment.bitmap(64, 40, pigment.BGRX)?
+    pigment.compose(mut r, mut out, back, layers, [copy screen], 1)?
+    show("desktop_round", out, pigment.BGRX)
+    layers[1].x = 9
+    layers[1].y = 9
+    layers[1].round = pigment.round(pigment.rect(9, 9, 34, 28), 9)
+    layers[1].hole = pigment.round(pigment.rect(11, 11, 30, 24), 7)
+    layers[2].x = 11
+    layers[2].y = 11
+    layers[2].round = pigment.round(pigment.rect(11, 11, 30, 24), 7)
+    let damage = [pigment.rect(1, 2, 34, 28), pigment.rect(9, 9, 34, 28)]
+    pigment.compose(mut r, mut out, back, layers, damage, 1)?
+    finish("desktop_round_moved", take out, pigment.BGRX)
+}
+
+fn rounds(name: str, format: int) -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(56, 40, format)?
+    let a = pigment.area(b)
+    var k = pigment.shapes(9)?
+    pigment.fill(mut b, a, pigment.rect(0, 0, 56, 40), pigment.rgba(70, 60, 50, 180))
+    let card = pigment.round(pigment.rect(2, 2, 24, 17), 5)
+    pigment.fill_round(mut b, a, mut k, card, pigment.rgb(250, 250, 250))
+    pigment.outline_round(mut b, a, mut k, card, 2, pigment.rgb(20, 60, 200))
+    let disc = pigment.round(pigment.rect(30, 2, 13, 13), 99)
+    pigment.fill_round(mut b, a, mut k, disc, pigment.rgba(200, 30, 30, 170))
+    let pill = pigment.round(pigment.rect(45, 1, 10, 20), 5)
+    pigment.outline_round(mut b, a, mut k, pill, 1, pigment.rgb(255, 255, 0))
+    let low = pigment.round(pigment.rect(-6, 24, 20, 30), 9)
+    pigment.fill_round(mut b, a, mut k, low, pigment.rgb(0, 160, 90))
+    let thick = pigment.round(pigment.rect(18, 23, 21, 15), 3)
+    pigment.outline_round(mut b, a, mut k, thick, 5, pigment.rgba(255, 255, 255, 120))
+    let part = pigment.inside(a, pigment.rect(40, 24, 14, 12))
+    let cut = pigment.round(pigment.rect(-4, 3, 14, 20), 7)
+    pigment.fill_round(mut b, part, mut k, cut, pigment.rgb(120, 0, 140))
+    let square = pigment.round(pigment.rect(41, 25, 6, 4), 0)
+    pigment.fill_round(mut b, a, mut k, square, pigment.rgba(0, 0, 0, 100))
+    pigment.end_shapes(take k)
+    finish(name, take b, format)
 }
 
 fn layered(name: str, format: int) -> () ! {no_memory, bad_size, bad_format, unknown_image} {
@@ -274,7 +344,7 @@ fn layered(name: str, format: int) -> () ! {no_memory, bad_size, bad_format, unk
             pigment.poke(mut out, x, y, pigment.word_of(pigment.rgba(x * 6, y * 10, 99, 160)))
         }
     }
-    var r = pigment.renderer_of(64)?
+    var r = pigment.renderer_of(64, 20)?
     let see = ramp(16, 12, pigment.BGRA)?
     let clear = pigment.add_image(mut r, take see)
     let solid = ramp(10, 10, pigment.BGRX)?
@@ -321,6 +391,8 @@ fn main() -> !int {
     layered("layers_opaque", pigment.BGRX)?
     masks()?
     moved()?
+    rounds("rounds", pigment.BGRA)?
+    rounds("rounds_opaque", pigment.BGRX)?
     tints("tints", pigment.BGRA)?
     tints("tints_opaque", pigment.BGRX)?
     words(f)?

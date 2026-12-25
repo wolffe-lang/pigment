@@ -40,3 +40,62 @@ pub fn opaque(p: int) -> int {
 pub fn swapped(p: int) -> int {
     pixel(channel(p, 3), channel(p, 0), channel(p, 1), channel(p, 2))
 }
+
+/// Coverage of the pixels of one round corner, a row at a time, both counted
+/// away from the arc's centre: 256 by 256 sample points a pixel, each at odd
+/// multiples of 1/512 pixel.
+pub fn corner(radius: int) -> List[int] {
+    var out = List[int]()
+    let far = 512 * radius * (512 * radius)
+    for j in 0..radius {
+        for i in 0..radius {
+            var n: int = 0
+            for k in 0..256 {
+                let up = 512 * j + 2 * k + 1
+                // The samples of this line that are inside come first: find how many.
+                var low: int = 0
+                var high: int = 256
+                while low < high {
+                    let middle = (low + high) / 2
+                    let across = 512 * i + 2 * middle + 1
+                    if across * across + up * up <= far {
+                        low = middle + 1
+                    } else {
+                        high = middle
+                    }
+                }
+                n += low
+            }
+            (mut out).push((510 * n + 65536) / 131072)
+        }
+    }
+    out
+}
+
+/// The corners of every radius up to `most`, one after another.
+pub fn corners(most: int) -> List[int] {
+    var out = List[int]()
+    for r in 1..=most {
+        for v in corner(r) {
+            (mut out).push(v)
+        }
+    }
+    out
+}
+
+/// Coverage of a pixel i, j in from the corner of a shape of w by h.
+pub fn covered(all: List[int], i: int, j: int, w: int, h: int, radius: int) -> int {
+    if i < 0 || j < 0 || i >= w || j >= h then return 0
+    var r = if radius < 0 then 0 else radius
+    if r > w / 2 {
+        r = w / 2
+    }
+    if r > h / 2 {
+        r = h / 2
+    }
+    let x = if i < w - 1 - i then i else w - 1 - i
+    let y = if j < h - 1 - j then j else h - 1 - j
+    if x >= r || y >= r then return 255
+    // The corners before this one: 1 + 4 + 9 + ... pixels.
+    all[(r - 1) * r * (2 * r - 1) / 6 + (r - 1 - y) * r + r - 1 - x]
+}

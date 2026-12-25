@@ -1,0 +1,198 @@
+//! Shapes with round corners, filled and outlined, judged pixel by pixel.
+
+use check
+use pigment
+use reference
+
+const W: int = 30
+
+const H: int = 22
+
+const MOST: int = 9
+
+fn some(mut seed: int) -> pigment.Round {
+    let x = check.below(mut seed, 34) - 8
+    let y = check.below(mut seed, 26) - 8
+    let w = check.below(mut seed, 28)
+    let h = check.below(mut seed, 24)
+    pigment.round(pigment.rect(x, y, w, h), check.below(mut seed, MOST + 1))
+}
+
+fn cover(all: List[int], s: pigment.Round, x: int, y: int) -> int {
+    reference.covered(all, x - s.at.x, y - s.at.y, s.at.w, s.at.h, s.radius)
+}
+
+// The question about one pixel, against the reference.
+fn covered(full: bool, all: List[int]) -> int {
+    var row = check.row("round.covered")
+    var seed: int = 77
+    var between: int = 0
+    for case in 0..(if full then 200 else 4) {
+        let s = some(mut seed)
+        for y in 0..H {
+            for x in 0..W {
+                let v = pigment.covered(s, x, y)
+                check.same(mut row, v, cover(all, s, x, y), case, y * 100 + x)
+                if v > 0 && v < 255 {
+                    between += 1
+                }
+            }
+        }
+    }
+    check.same(mut row, if between > 8 then 1 else 0, 1, between, 0)
+    check.close(row)
+}
+
+// What a filled or outlined shape leaves at a pixel.
+fn drawn(all: List[int], s: pigment.Round, thick: int, x: int, y: int) -> int {
+    let m = cover(all, s, x, y)
+    if thick < 0 then return m
+    if thick == 0 then return 0
+    var r = s.radius
+    for side in [s.at.w / 2, s.at.h / 2] {
+        if r > side {
+            r = side
+        }
+    }
+    let inner = pigment.round(
+        pigment.rect(s.at.x + thick, s.at.y + thick, s.at.w - thick * 2, s.at.h - thick * 2),
+        r - thick,
+    )
+    m - cover(all, inner, x, y)
+}
+
+// Generated shapes, areas, colours, both kinds of bitmap.
+fn draws(full: bool, all: List[int], outline: bool) -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row(if outline then "round.outline" else "round.fill")
+    var seed: int = if outline then 11 else 12
+    var changed: int = 0
+    let rounds: int = if full then 400 else 12
+    var k = pigment.shapes(MOST)?
+    for case in 0..rounds {
+        let opaque = case % 2 == 1
+        var b = pigment.bitmap(W, H, case % 2)?
+        var was = List[int]()
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut b, i % W, i / W, p)
+            (mut was).push(if opaque then reference.opaque(p) else p)
+        }
+        let s = some(mut seed)
+        let c = pigment.rgba(check.below(mut seed, 256), 90, 255, [255, 130, 1][case % 3])
+        // An area whose corner is not the bitmap's, cut on every side.
+        let left = check.below(mut seed, 6)
+        let cut = pigment.rect(left, 1, 24, 18)
+        let a = pigment.inside(pigment.area(b), cut)
+        let thick = if outline then check.below(mut seed, 12) else -1
+        if outline {
+            pigment.outline_round(mut b, a, mut k, s, thick, c)
+        } else {
+            pigment.fill_round(mut b, a, mut k, s, c)
+        }
+        for y in 0..H {
+            for x in 0..W {
+                var p = was[y * W + x]
+                if pigment.contains(cut, x, y) {
+                    let m = drawn(all, s, thick, x - left, y - 1)
+                    p = reference.over(reference.scaled(pigment.word_of(c), m), p)
+                    if opaque {
+                        p = reference.opaque(p)
+                    }
+                }
+                check.same(mut row, pigment.pixel(b, x, y), p, case, y * 100 + x)
+                if p != was[y * W + x] {
+                    changed += 1
+                }
+            }
+        }
+        pigment.end_bitmap(take b)
+    }
+    check.same(mut row, if changed > rounds * 5 then 1 else 0, 1, changed, rounds)
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+// More kinds of corner than there are places for them, each asked for again.
+fn places(all: List[int]) -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("round.places")
+    var k = pigment.shapes(MOST)?
+    for turn in 0..2 {
+        for r in 1..=MOST {
+            for thick in [-1, 1] {
+                var b = pigment.bitmap(20, 20, pigment.BGRX)?
+                let s = pigment.round(pigment.rect(0, 0, 20, 20), r)
+                let white = pigment.rgb(255, 255, 255)
+                if thick < 0 {
+                    pigment.fill_round(mut b, pigment.area(b), mut k, s, white)
+                } else {
+                    pigment.outline_round(mut b, pigment.area(b), mut k, s, thick, white)
+                }
+                for i in 0..r * r {
+                    let got = pigment.pixel(b, i % r, i / r) & 255
+                    check.same(mut row, got, drawn(all, s, thick, i % r, i / r), r, turn * 1000 + i)
+                }
+                pigment.end_bitmap(take b)
+            }
+        }
+    }
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+// Numbers from the ends of the range, and shapes that are not there.
+fn extremes() -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("round.extremes")
+    let high: int = 9223372036854775807
+    let low = -high - 1
+    var k = pigment.shapes(4)?
+    var b = pigment.bitmap(9, 7, pigment.BGRA)?
+    let a = pigment.area(b)
+    let c = pigment.rgb(1, 2, 3)
+    for v in [low, low + 1, high - 1, high] {
+        for r in [low, 0, 3, high] {
+            for at in [
+                pigment.rect(v, 0, 5, 5),
+                pigment.rect(0, v, 5, 5),
+                pigment.rect(v, v, high, high),
+                pigment.rect(2, 2, 0, 5),
+                pigment.rect(2, 2, 5, low),
+            ] {
+                // Of these, only one that starts far left and is as wide as can be comes near: it ends at -1.
+                let s = pigment.round(at, r)
+                pigment.fill_round(mut b, a, mut k, s, c)
+                for t in [low, 0, 2, high] {
+                    pigment.outline_round(mut b, a, mut k, s, t, c)
+                }
+                check.same(mut row, pigment.covered(s, 3, 3), 0, v, r)
+            }
+        }
+    }
+    for i in 0..63 {
+        check.same(mut row, pigment.pixel(b, i % 9, i / 9), 0, 1, i)
+    }
+    // As wide as can be, round the pixel: all of it covered.
+    let wide = pigment.round(pigment.rect(-high / 2, -high / 2, high, high), high)
+    pigment.fill_round(mut b, a, mut k, wide, c)
+    check.same(mut row, pigment.covered(wide, 3, 3), 255, 2, 0)
+    // A radius below nothing is none.
+    let square = pigment.round(pigment.rect(1, 1, 3, 3), low)
+    check.same(mut row, pigment.covered(square, 1, 1), 255, 2, 1)
+    for i in 0..63 {
+        check.same(mut row, pigment.pixel(b, i % 9, i / 9), 0xff010203, 3, i)
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let all = reference.corners(MOST)
+    let one = covered(full, all)
+    let two = draws(full, all, false)?
+    let three = draws(full, all, true)?
+    let four = places(all)?
+    let five = extremes()?
+    print("DONE round")
+    if one + two + three + four + five == 0 then 0 else 1
+}

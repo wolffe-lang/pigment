@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Round corners cover their pixels as docs/PIXELS.md says, for every radius in use.
+
+    python3 -I tools/check-round [--engine native|checked|lupin] [--tree DIR]
+
+tests/arcs/main.lu draws a white shape with round corners on black, which shows its coverage, and prints it.
+This works the same numbers out with tools/coverage.py, which it first checks against a count of every sample
+point one by one. Of the checked machine's output only the sha256 is known, and it gets the smaller radii.
+"""
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from coverage import corner, covered, slow_corner  # noqa: E402
+from said import errors  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".wolf-bin" / "bin"
+WORK = ROOT / ".work" / "arcs"
+SMALL = list(range(1, 21))
+ALL = SMALL + [21, 25, 31, 32, 47, 64, 100, 127, 128]
+
+
+def expected(radii):
+    out = []
+    for r in radii:
+        # One pixel more than the corners need across, two more down.
+        w, h = 2 * r + 1, 2 * r + 2
+        for y in range(h):
+            row = [covered((0, 0, w, h, r), (x, y)) for x in range(w)]
+            out.append(f"{r} {y} {sum(row)} " + "".join(f"{v:02x}" for v in row[:r + 1]) + f" {row == row[::-1]}".lower())
+    return out + ["DONE arcs"]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
+    a = p.parse_args()
+    engines = a.engine or ["native", "checked", "lupin"]
+    for r in range(1, 4):
+        if slow_corner(r) != corner(r):
+            raise SystemExit(f"FAIL the reference disagrees with a count of every sample, radius {r}")
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "arcs" / "main.lu", WORK)
+    (WORK / "pigment").symlink_to(a.tree.resolve())
+    if "native" in engines:
+        got = subprocess.run([(BIN / "wolf").resolve(), "build", "--release", "main.lu", "-o", "main.bin"], cwd=WORK,
+                             capture_output=True, text=True)
+        if got.returncode != 0:
+            raise SystemExit("FAIL round: it does not build\n" + errors(got.stdout + got.stderr))
+    bad = 0
+    for engine in engines:
+        radii = SMALL if engine == "checked" else ALL
+        words = [str(max(radii)), *map(str, radii)]
+        want = expected(radii)
+        if engine == "checked":
+            argv = ["--argv-hex=" + x.encode().hex() for x in ["main", *words]]
+            got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked", *argv], cwd=WORK,
+                                 capture_output=True, text=True, timeout=600)
+            lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+            record = json.loads(lines[-1]) if lines else {}
+            digest = hashlib.sha256("".join(x + "\n" for x in want).encode()).hexdigest()
+            trouble = "" if record.get("verdict") == "exit(0)" and record.get("stdout_sha256") == digest else \
+                f"{record.get('verdict', 'no record')}, its output is not the one expected"
+        else:
+            command = ["./main.bin"] if engine == "native" else [(BIN / "lupin").resolve(), "run", "main.lu"]
+            got = subprocess.run([*command, *words], cwd=WORK, capture_output=True, text=True, timeout=600)
+            lines = got.stdout.splitlines()
+            wrong = [(x, y) for x, y in zip(lines, want) if x != y]
+            trouble = "" if lines == want and got.returncode == 0 else \
+                f"{len(wrong)} of {len(want)} lines differ, first {wrong[:1]}, exit {got.returncode} {got.stderr[-300:]}"
+        print(f"FAIL round on {engine}: {trouble[:900]}" if trouble else f"PASS round on {engine}: {len(radii)} radii to {max(radii)}")
+        bad += trouble != ""
+    print("RED" if bad else "GREEN", "round")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

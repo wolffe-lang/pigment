@@ -31,7 +31,7 @@ from said import errors  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose", "store")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose", "store", "round")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
 NATIVE_ONLY = ("shared", "pieces", "store", "misstore")
 REFUSALS = ("refusals", "misuse", "misstore")

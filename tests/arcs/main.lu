@@ -1,0 +1,42 @@
+//! Print the coverage of round corners for tools/check-round: white through a
+//! coverage of m, over black, is m. It is told the largest radius and then each.
+
+use pigment
+
+fn two(v: int) -> str {
+    let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    "{digits[v / 16]}{digits[v % 16]}"
+}
+
+fn main() -> !int {
+    let args = env_args()
+    var k = pigment.shapes(args[0].to_int()?)?
+    for n in 1..args.len {
+        let r = args[n].to_int()?
+        let w = r * 2 + 1
+        let h = r * 2 + 2
+        var b = pigment.bitmap(w, h, pigment.BGRX)?
+        let shape = pigment.round(pigment.rect(0, 0, w, h), r)
+        pigment.fill_round(mut b, pigment.area(b), mut k, shape, pigment.rgb(255, 255, 255))
+        for y in 0..h {
+            var sum: int = 0
+            var line = ""
+            var mirrored = true
+            for x in 0..w {
+                let v = pigment.pixel(b, x, y) & 255
+                sum += v
+                if v != pigment.pixel(b, w - 1 - x, y) & 255 {
+                    mirrored = false
+                }
+                if x <= r {
+                    line = "{line}{two(v)}"
+                }
+            }
+            print("{r} {y} {sum} {line} {mirrored}")
+        }
+        pigment.end_bitmap(take b)
+    }
+    pigment.end_shapes(take k)
+    print("DONE arcs")
+    0
+}

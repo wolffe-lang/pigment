@@ -45,16 +45,23 @@ pub struct Layer {
     /// Rectangles of the picture, in its own pixels, that are to be read as
     /// opaque. What lies under them is not drawn.
     pub opaque: List[Rect],
+    /// If not empty, the layer is drawn only inside this shape of the output,
+    /// with smooth corners.
+    pub round: Round,
+    /// If not empty, the layer is not drawn on the pixels of the output that
+    /// this shape covers fully, because a layer above it has the same shape.
+    pub hole: Round,
 }
 
 /// A renderer with no pictures.
 pub fn renderer() -> Renderer ! {no_memory} {
-    renderer_of(ROOM)
+    renderer_of(ROOM, WIDEST)
 }
 
 // For tests: a renderer that fetches through this many pixels of room. The
 // checked machine of wolf 0.2.48 cannot follow a block of more than 64 KiB.
-pub(pkg) fn renderer_of(room: int) -> Renderer ! {no_memory} {
+#[allow(w1002)]
+pub(pkg) fn renderer_of(room: int, largest: int) -> Renderer ! {no_memory} {
     let room = reader_of(room)?
     Renderer { images: List[Image](), last: 0, room: room }
 }
@@ -151,7 +158,16 @@ pub fn fetch_image(
 
 /// A layer that shows `part` at x, y in full strength.
 pub fn layer(image: int, part: Rect, x: int, y: int) -> Layer {
-    Layer { image: image, part: copy part, x: x, y: y, alpha: 255, opaque: List[Rect]() }
+    Layer {
+        image: image,
+        part: copy part,
+        x: x,
+        y: y,
+        alpha: 255,
+        opaque: List[Rect](),
+        round: round(rect(0, 0, 0, 0), 0),
+        hole: round(rect(0, 0, 0, 0), 0),
+    }
 }
 
 // One rectangle to draw. `image` is a place in the renderer, or -1 for the

@@ -71,3 +71,11 @@ error PoolError
 fn map_pool
 fn map_shared
 fn store
+struct Round
+fn round
+fn covered
+struct Shapes
+fn shapes
+fn end_shapes
+fn fill_round
+fn outline_round

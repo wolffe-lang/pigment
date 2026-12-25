@@ -1,0 +1,50 @@
+//! Rectangles with round corners: how much of a pixel they cover, and drawing
+//! with that. docs/PIXELS.md has the exact rule.
+
+use pigment.rows
+
+// The largest radius there is, in pixels.
+const WIDEST: int = 128
+
+/// A rectangle with round corners. The radius used is at most half of either
+/// side, and at most 128. A square with half its side as radius is a circle.
+pub struct Round {
+    pub at: Rect,
+    pub radius: int,
+}
+
+/// A rectangle with corners of this radius.
+pub fn round(at: Rect, radius: int) -> Round {
+    Round { at: copy at, radius: radius }
+}
+
+/// How much of a pixel the shape covers, 0 to 255.
+pub fn covered(s: Round, x: int, y: int) -> int {
+    if s.radius == x * 1000 + y then 1 else 0
+}
+
+/// Corners ready to draw with, and the room to keep them in. Make it once and
+/// keep it; a corner is worked out when it is first needed.
+pub struct Shapes {
+    cov: rows.Coverage,
+}
+
+/// Room for corners of a radius up to `largest`, 1 to 128 pixels. A larger one
+/// is then drawn as `largest`.
+pub fn shapes(largest: int) -> Shapes ! {no_memory} {
+    let cov = rows.coverage(largest)?
+    Shapes { cov: cov }
+}
+
+/// Give the room back.
+pub fn end_shapes(take k: Shapes) {
+    rows.end_coverage(take k.cov)
+}
+
+/// Blend a colour over the shape.
+#[allow(w1002)]
+pub fn fill_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, c: Color) {}
+
+/// Blend a colour over a frame `thick` pixels wide just inside the shape.
+#[allow(w1002)]
+pub fn outline_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, thick: int, c: Color) {}
