@@ -1,0 +1,52 @@
+//! Whole scenes, drawn with the public calls and printed for tools/check-scenes
+//! to compare. tools/make-scenes draws the same ones without the library.
+
+use pigment
+
+fn digits(v: int) -> str {
+    var out = ""
+    for i in 0..8 {
+        let d = v >> 28 - i * 4 & 15
+        let one = match d {
+            10 => "a",
+            11 => "b",
+            12 => "c",
+            13 => "d",
+            14 => "e",
+            15 => "f",
+            _ => "{d}",
+        }
+        out = "{out}{one}"
+    }
+    out
+}
+
+fn show(name: str, b: pigment.Bitmap, format: int) {
+    let kind = if format == pigment.BGRX then "BGRX" else "BGRA"
+    print("SCENE {name}")
+    print("{pigment.width(b)}x{pigment.height(b)} {kind}")
+    for y in 0..pigment.height(b) {
+        var line = ""
+        var n: int = 0
+        for x in 0..pigment.width(b) {
+            let p = pigment.pixel(b, x, y)
+            n += 1
+            if x + 1 < pigment.width(b) && pigment.pixel(b, x + 1, y) == p {
+                continue
+            }
+            let run = if n > 1 then "{n}*{digits(p)}" else digits(p)
+            line = if line.len > 0 then "{line} {run}" else run
+            n = 0
+        }
+        print(line)
+    }
+    print("END")
+}
+
+fn main() -> !int {
+    let b = pigment.bitmap(40, 24, pigment.BGRX)?
+    show("fills", b, pigment.BGRX)
+    pigment.end_bitmap(take b)
+    print("DONE scenes")
+    0
+}

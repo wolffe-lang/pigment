@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Whole scenes look as an independent program draws them.
+
+    python3 -I tools/check-scenes [--engine native|checked|lupin] [--tree DIR] [--pictures DIR]
+
+tests/scenes/main.lu draws each scene with the library's public calls and prints it. This compares it, pixel by
+pixel, with the stored picture tools/make-scenes drew from the written rules. With --pictures, each scene that
+differs is also written as an enlarged PNG: what is stored, what was drawn, and where they differ in white.
+"""
+import argparse
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".wolf-bin" / "bin"
+WORK = ROOT / ".work" / "scenes"
+STORED = ROOT / "tests" / "scenes"
+ZOOM = 8
+
+
+def read(lines):
+    """(head, rows of pixels) of a picture's text."""
+    rows = []
+    for line in lines[1:]:
+        row = []
+        for word in line.split():
+            n, _, p = word.rpartition("*")
+            row += [int(p, 16)] * int(n or 1)
+        rows.append(row)
+    w, h = map(int, lines[0].split()[0].split("x"))
+    if len(rows) != h or any(len(x) != w for x in rows):
+        raise ValueError(f"not {w} by {h}")
+    return lines[0], rows
+
+
+def png(path, rows):
+    """Write pixels over grey, enlarged."""
+    data = b""
+    for row in rows:
+        line = b""
+        for p in row:
+            rest = 128 * (255 - (p >> 24)) // 255
+            line += bytes(min(255, (p >> s & 255) + rest) for s in (16, 8, 0)) * ZOOM
+        data += (b"\0" + line) * ZOOM
+    out = b"\x89PNG\r\n\x1a\n"
+    head = struct.pack(">IIBBBBB", len(rows[0]) * ZOOM, len(rows) * ZOOM, 8, 2, 0, 0, 0)
+    for kind, body in ((b"IHDR", head), (b"IDAT", zlib.compress(data)), (b"IEND", b"")):
+        out += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    path.write_bytes(out)
+
+
+def drawn(engine):
+    """What the program prints on this engine, by scene, and what went wrong with the run."""
+    if engine == "checked":
+        got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked"], cwd=WORK,
+                             capture_output=True, text=True, timeout=600)
+        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+        record = json.loads(lines[-1]) if lines else {}
+        out, code = record.get("stdout_inline") or "", 0 if record.get("verdict") == "exit(0)" else 1
+    else:
+        command = ["./main.bin"] if engine == "native" else [(BIN / "lupin").resolve(), "run", "main.lu"]
+        got = subprocess.run(command, cwd=WORK, capture_output=True, text=True, timeout=600)
+        out, code = got.stdout, got.returncode
+    found, name = {}, None
+    for line in out.splitlines():
+        if line.startswith("SCENE "):
+            name = line.split()[1]
+            found[name] = []
+        elif line == "END":
+            name = None
+        elif name:
+            found[name].append(line)
+    ended = code == 0 and "DONE scenes" in out.splitlines()
+    return found, "" if ended else f"exit {got.returncode} " + (got.stderr[-600:] or out[-200:])
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
+    p.add_argument("--pictures", type=Path)
+    a = p.parse_args()
+    engines = a.engine or ["native", "checked", "lupin"]
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    shutil.copy(STORED / "main.lu", WORK)
+    (WORK / "pigment").symlink_to(a.tree.resolve())
+    if "native" in engines:
+        got = subprocess.run([(BIN / "wolf").resolve(), "build", "--release", "main.lu", "-o", "main.bin"], cwd=WORK,
+                             capture_output=True, text=True)
+        if got.returncode != 0:
+            raise SystemExit("FAIL scenes: it does not build\n" + errors(got.stdout + got.stderr))
+    want = {f.stem: read(f.read_text().splitlines()) for f in sorted(STORED.glob("*.px"))}
+    bad = 0 if len(want) >= 10 else 1
+    if bad:
+        print(f"FAIL scenes: only {len(want)} pictures are stored")
+    for engine in engines:
+        found, trouble = drawn(engine)
+        if trouble:
+            print(f"FAIL {engine}: the program did not finish: {trouble}")
+            bad += 1
+        for name in sorted(set(want) | set(found)):
+            row = f"scenes.{name}"
+            if name not in want or name not in found:
+                print(f"FAIL {row} on {engine}: {'not drawn' if name in want else 'no picture is stored'}")
+                bad += 1
+                continue
+            try:
+                head, got = read(found[name])
+            except (ValueError, IndexError) as e:
+                head, got = f"unreadable, {e}", []
+            if head != want[name][0]:
+                print(f"FAIL {row} on {engine}: {head}, wanted {want[name][0]}")
+                bad += 1
+                continue
+            wrong = [(x, y) for y, line in enumerate(got) for x, v in enumerate(line) if v != want[name][1][y][x]]
+            if not wrong:
+                print(f"PASS {row} on {engine}")
+                continue
+            x, y = wrong[0]
+            print(f"FAIL {row} on {engine}: {len(wrong)} pixels, first at {x},{y}: "
+                  f"got {got[y][x]:08x} want {want[name][1][y][x]:08x}")
+            bad += 1
+            if a.pictures:
+                a.pictures.mkdir(parents=True, exist_ok=True)
+                gap = [0xFFFF00FF]
+                marks = [[0xFFFFFFFF if (i, j) in set(wrong) else 0xFF000000 for i in range(len(line))] for j, line in enumerate(got)]
+                png(a.pictures / f"{name}-{engine}.png", [w + gap + g + gap + m for w, g, m in zip(want[name][1], got, marks)])
+    print("RED" if bad else "GREEN", f"scenes: {len(want)} on {', '.join(engines)}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
