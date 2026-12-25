@@ -689,3 +689,31 @@ file = "compose.lu"
 within = "pub fn compose("
 edits = [["|| is_empty(layers[i].round.at)", "|| true"]]
 red = ["shadow.round"]
+
+[[plant]]
+name = "keep every plan of every frame"
+file = "compose.lu"
+within = "pub fn compose("
+edits = [["region work {", "if true {"]]
+red = ["steady.memory"]
+
+[[plant]]
+name = "keep the letters of every line"
+file = "text.lu"
+within = "pub fn text("
+edits = [["region work {", "if true {"]]
+red = ["steady.memory"]
+
+[[plant]]
+name = "keep the pieces of every round shape"
+file = "round.lu"
+within = "pub fn fill_round("
+edits = [["region work {", "if true {"]]
+red = ["steady.memory"]
+
+[[plant]]
+name = "keep the pieces of every shadow"
+file = "shadow.lu"
+within = "pub fn shade("
+edits = [["region work {", "if true {"]]
+red = ["steady.memory"]

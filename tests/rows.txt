@@ -78,3 +78,4 @@ shadow.exact
 shadow.places
 shadow.extremes
 steady.memory
+store.steady

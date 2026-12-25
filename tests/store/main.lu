@@ -343,6 +343,78 @@ fn refused() -> int ! {
     check.close(row)
 }
 
+// Opening, storing, fetching and closing keep no memory.
+fn steady() -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    not_a_file,
+    wrong_size,
+    refused,
+    no_memory,
+    bad_size,
+    bad_format,
+    outside,
+    short,
+    unknown_image,
+} {
+    var row = check.row("store.steady")
+    fresh("pool", SIZE)?
+    var to = pigment.map_pool("pool", SIZE)?
+    let back = pigment.open_shared("pool", SIZE)?
+    var r = pigment.reader()?
+    var q = pigment.renderer()?
+    let page = pigment.bitmap(W, H, pigment.BGRA)?
+    let id = pigment.add_image(mut q, take page)
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    let l = pigment.Layout { at: 128, stride: 640, w: W, h: H }
+    let part = pigment.rect(1, 1, 20, 9)
+    for kind in 0..7 {
+        var kept: int = 0
+        region watch {
+            for _ in 0..50 {
+                match kind {
+                    0 => pigment.store(mut to, l, pigment.BGRX, b, part)?,
+                    1 => pigment.fetch(mut b, mut r, back, l, part)?,
+                    2 => pigment.fetch_image(mut q, id, back, l, part)?,
+                    3 => {
+                        let s = pigment.map_pool("pool", SIZE)?
+                        pigment.end_shared(take s)
+                    },
+                    4 => {
+                        let s = pigment.open_shared("pool", SIZE)?
+                        pigment.end_shared(take s)
+                    },
+                    5 => {
+                        // Here and not in tests/steady, since the checked machine
+                        // counts the handing over itself.
+                        let page = pigment.bitmap(3, 3, pigment.BGRA)?
+                        let one = pigment.add_image(mut q, take page)
+                        let again = pigment.take_image(mut q, one)?
+                        pigment.end_bitmap(take again)
+                        let colour = pigment.solid(mut q, pigment.rgb(1, 2, 3))?
+                        pigment.drop_image(mut q, colour)?
+                    },
+                    _ => {
+                        let s = pigment.map_shared(0, 0, 4096)?
+                        pigment.end_shared(take s)
+                    },
+                }
+            }
+            kept = region_bytes(watch)
+        }
+        check.same(mut row, kept, 0, kind, 0)
+    }
+    pigment.end_shared(take to)
+    pigment.end_shared(take back)
+    pigment.end_reader(take r)
+    pigment.end_renderer(take q)
+    pigment.end_bitmap(take b)
+    check.close(row)
+}
+
 fn tidy() {
     for name in ["pool", "missing", "nowhere", "link", "dangling", "pipe", "empty"] {
         fs_remove(name) else |_| {}
@@ -358,6 +430,7 @@ fn main() -> !int {
     let three = round()?
     let four = numbered()?
     let five = refused()?
+    let six = steady()?
     print("DONE store")
-    if one + two + three + four + five == 0 then 0 else 1
+    if one + two + three + four + five + six == 0 then 0 else 1
 }

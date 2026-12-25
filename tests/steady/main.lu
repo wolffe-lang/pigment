@@ -3,7 +3,7 @@
 use check
 use pigment
 
-const KINDS: int = 17
+const KINDS: int = 18
 
 const W: int = 60
 
@@ -54,7 +54,7 @@ fn stage() -> Stage ! {no_memory, bad_size, bad_format, unknown_image} {
     }
 }
 
-fn act(mut t: Stage, kind: int) -> () ! {unknown_image} {
+fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknown_image} {
     let a = pigment.area(t.b)
     let c = pigment.rgba(10, 20, 30, 200)
     let r = pigment.rect(3, 4, 30, 20)
@@ -85,6 +85,10 @@ fn act(mut t: Stage, kind: int) -> () ! {unknown_image} {
             t.seen += pigment.covered(shape, 4, 5)
         },
         15 => pigment.compose(mut t.r, mut t.b, c, t.layers, t.damage, 1)?,
+        16 => {
+            let d = pigment.hex("#5294e280") else c
+            t.seen += pigment.word_of(d)
+        },
         _ => {
             t.seen += pigment.pixel(t.b, 1, 1) + pigment.word_of(c)
         },
