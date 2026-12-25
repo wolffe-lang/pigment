@@ -2,7 +2,10 @@
 //!
 //! Each loop runs for about a second, three times, and the best is printed:
 //! some systems count time in steps of 10 ms, and a busy machine only ever
-//! makes a loop slower. It uses about 75 MB of memory.
+//! makes a loop slower. It uses about 90 MB of memory.
+//!
+//! Then come whole frames of four windows, with and without round corners and
+//! shadows, and making one corner and one shadow; in microseconds, once each.
 //!
 //! The last lines time whole calls on pixels in a file, as two programs that
 //! share one would make them. For that it makes one file of 15 MB where it is
@@ -155,6 +158,117 @@ fn time_call(
     spent / calls
 }
 
+const FRAMES: int = 6
+
+fn frame_name(kind: int) -> str {
+    match kind {
+        0 => "desk_plain",
+        1 => "desk_round",
+        2 => "drag_plain",
+        3 => "drag_round",
+        4 => "make_corner",
+        _ => "make_shadow",
+    }
+}
+
+// Four windows of 1200x660 on a wallpaper, with a border; round ones also have
+// corners of 18 and a shadow.
+fn windows(
+    border: int,
+    dark: int,
+    content: int,
+    wall: int,
+    fancy: bool,
+    dx: int,
+) -> List[pigment.Layer] {
+    var out = [pigment.layer(wall, pigment.rect(0, 0, W, H), 0, 0)]
+    for i in 0..4 {
+        let x = 40 + i % 2 * 1260 + (if i == 3 then dx else 0)
+        let y = 40 + i / 2 * 710
+        let outer = pigment.round(pigment.rect(x, y, 1200, 660), 18)
+        let inner = pigment.round(pigment.rect(x + 2, y + 2, 1196, 656), 16)
+        if fancy {
+            var shade = pigment.layer(dark, pigment.rect(0, 0, 1200, 660), x, y + 6)
+            shade.hole = copy outer
+            (mut out).push(copy shade)
+        }
+        var rim = pigment.layer(border, pigment.rect(0, 0, 1200, 660), x, y)
+        var inside = pigment.layer(content, pigment.rect(0, 0, 1196, 656), x + 2, y + 2)
+        if fancy {
+            rim.round = copy outer
+            rim.hole = copy inner
+            inside.round = copy inner
+        }
+        (mut out).push(copy rim)
+        (mut out).push(copy inside)
+    }
+    out
+}
+
+// Whole frames, without the screen. The desk is all made again; the drag moves
+// one window by 20 pixels, there and back.
+fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var r = pigment.renderer()?
+    var out = pigment.bitmap(W, H, pigment.BGRX)?
+    let sheet = pigment.bitmap(W, H, pigment.BGRX)?
+    let wall = pigment.add_image(mut r, take sheet)
+    let page = pigment.bitmap(1196, 656, pigment.BGRX)?
+    let content = pigment.add_image(mut r, take page)
+    let border = pigment.solid(mut r, pigment.rgb(90, 90, 100))?
+    let dark = pigment.shadow(mut r, 18, 8, pigment.rgba(0, 0, 0, 90))?
+    let black = pigment.rgb(0, 0, 0)
+    for kind in 0..FRAMES {
+        var best: int = 0
+        for _ in 0..3 {
+            let start = os_clock_ns()
+            var turns: int = 0
+            var spent: int = 0
+            while spent < least {
+                if kind < 4 {
+                    let fancy = kind % 2 == 1
+                    let layers = windows(border, dark, content, wall, fancy, turns % 2 * 20)
+                    var damage = [pigment.rect(0, 0, W, H)]
+                    if kind >= 2 {
+                        let far = if fancy then pigment.reach(8) else 0
+                        damage = [
+                            pigment.rect(1300 - far, 750 - far, 1220 + far * 2, 666 + far * 2),
+                        ]
+                    }
+                    pigment.compose(mut r, mut out, black, layers, damage, 1)?
+                } else {
+                    // New room each time, so that nothing is ready.
+                    var k = pigment.shapes(18)?
+                    let s = pigment.round(pigment.rect(0, 0, 300, 200), 18)
+                    let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+                    let a = pigment.inside(pigment.area(out), pigment.rect(30, 30, 1, 1))
+                    if kind == 4 {
+                        pigment.fill_round(
+                            mut out,
+                            a,
+                            mut k,
+                            pigment.round(pigment.rect(0, 0, 300, 200), 18),
+                            black,
+                        )
+                    } else {
+                        pigment.shade(mut out, a, mut k, s, 8, none, black)
+                    }
+                    pigment.end_shapes(take k)
+                }
+                turns += 1
+                spent = os_clock_ns() - start
+            }
+            if best == 0 || spent / turns < best {
+                best = spent / turns
+            }
+        }
+        print("{frame_name(kind)} {best / 1000}")
+    }
+    let seen = pigment.pixel(out, 1500, 900)
+    pigment.end_bitmap(take out)
+    pigment.end_renderer(take r)
+    seen
+}
+
 fn make_pool() -> () ! {denied, exists, invalid, io, not_found} {
     fs_write_bytes(POOL, List[byte]())?
     let f = fs_open_mode(POOL, 3)?
@@ -221,12 +335,13 @@ fn main() -> !int {
         }
         print("{name(kind)} {best / 1000} {best * 1000 / n}")
     }
+    let look = frames(least)?
     let seen = calls(least) else |e| {
         print("NOTE the calls on a file were not timed: {e}")
         0
     }
     fs_remove(POOL) else |_| {}
     // The results are used, so that no loop can be left out.
-    print("DONE bench {rows.peek(p.d, n / 2)} {seen}")
+    print("DONE bench {rows.peek(p.d, n / 2)} {seen} {look}")
     0
 }
