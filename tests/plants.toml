@@ -147,3 +147,110 @@ within = "fn put("
 edits = [["# Safety:", ""]]
 gate = "source"
 red = ["unsafe without a safety comment"]
+
+[[plant]]
+name = "forget the clip of the area outside"
+file = "area.lu"
+within = "fn clipped("
+edits = [["clip: place(a, r)", "clip: a.clip"]]
+red = ["draw.fill", "draw.shift"]
+
+[[plant]]
+name = "let a sum run past the end of the range"
+file = "area.lu"
+within = "fn plus("
+edits = [["if b > 0 && a > HIGH - b then return HIGH", ""]]
+red = ["geometry.extremes", "draw.extremes"]
+
+[[plant]]
+name = "share one pixel more than the rectangles do"
+file = "area.lu"
+within = "fn meet("
+edits = [["right - x,", "right - x + 1,"]]
+red = ["geometry.meet"]
+
+[[plant]]
+name = "cut the picture on the left and not its source"
+file = "area.lu"
+within = "fn fit("
+edits = [["real.x + seen.x - left", "real.x"]]
+red = ["draw.blit", "draw.over", "draw.stamp", "draw.edges"]
+
+[[plant]]
+name = "move rows down from the top"
+file = "draw.lu"
+within = "fn shift("
+edits = [["if dy > 0 then", "if dy < 0 then"]]
+red = ["draw.shift"]
+
+[[plant]]
+name = "believe the unused byte of an opaque source"
+file = "draw.lu"
+within = "fn over("
+edits = [["src.format == BGRX", "false"], ["let from = top_byte(src)", "let from: u32 = 0"]]
+red = ["draw.over", "draw.over_faded"]
+
+[[plant]]
+name = "draw a frame's right side one pixel out"
+file = "draw.lu"
+within = "fn outline("
+edits = [["plus(r.x, r.w - thick)", "plus(r.x, r.w - thick - 1)"]]
+red = ["draw.outline"]
+
+[[plant]]
+name = "round a colour down"
+file = "color.lu"
+within = "fn times("
+edits = [["(part(v) * a * 2 + 255) / 510", "part(v) * a / 255"]]
+red = ["color.rgba"]
+
+[[plant]]
+name = "take the end of the file for a finished read"
+file = "rows/file.lu"
+within = "fn read("
+edits = [["if got == 0 then return short", "if got == 0 then return"]]
+red = ["shared.short", "shared.shortened_between", "shared.shortened_during"]
+
+[[plant]]
+name = "take a part of what was asked for all of it"
+file = "rows/file.lu"
+within = "fn read("
+edits = [["done += got", "done += size"]]
+red = ["shared.short"]
+
+[[plant]]
+name = "read past the end the file was promised to have"
+file = "shared.lu"
+within = "fn lies_in("
+edits = [["l.h <= (bytes - l.at) / l.stride", "l.h >= 0"]]
+red = ["shared.refused", "shared.parts"]
+
+[[plant]]
+name = "copy a column that was not asked for"
+file = "shared.lu"
+within = "fn fetch("
+edits = [["i * step, p.w, 0)", "i * step, p.w + 1, 0)"]]
+red = ["shared.parts"]
+
+[[plant]]
+name = "read the first band again in place of the second"
+file = "shared.lu"
+within = "fn fetch("
+edits = [["first + done * from.stride", "first"]]
+red = ["shared.tall"]
+
+[[plant]]
+name = "grow a list while tasks may be reading it"
+file = "shared.lu"
+within = "fn end_shared("
+edits = [["rows.end_file(take s.file)", "var xs = [1]\nscope t {\nt.spawn(fn() {\nprint(\"{xs.len}\")\n})\n(mut xs).push(2)\n}\nrows.end_file(take s.file)"]]
+gate = "source"
+red = ["writes while tasks run"]
+
+[[plant]]
+name = "a public function nobody listed"
+file = "draw.lu"
+within = "fn top_byte("
+edits = [["fn top_byte(", "fn unused() {}\n\npub fn top_byte("]]
+gate = "source"
+red = ["is not listed (tests/public.txt)", "is public and not explained"]

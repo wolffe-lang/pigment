@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--tree DIR] [--family NAME] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--tree DIR] [--family NAME ...] [--quiet]
 
 Every family under tests/ is one program. A program is built in a staging directory that holds it, the
 modules it shares, and a link named `pigment` to the tree: the library names its own modules by its package
@@ -113,7 +113,7 @@ def rows(tree, work, engines, only, quiet):
     listed = [x for x in (ROOT / "tests/rows.txt").read_text().split("\n") if x and x[0] != "#"]
     homes = {}
     for family in (*FAMILIES, *REFUSALS):
-        if only and family != only:
+        if only and family not in only:
             continue
         homes[family] = stage(tree, work, family)
         if "native" in engines:
@@ -165,7 +165,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
     p.add_argument("--tree", type=Path, default=ROOT)
-    p.add_argument("--family")
+    p.add_argument("--family", action="append")
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     engines = a.engine or ["native", "checked", "lupin"]
