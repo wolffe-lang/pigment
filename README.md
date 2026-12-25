@@ -30,5 +30,5 @@ sources may be read.
 
 ## Licence
 
-GPL-3.0 ([LICENSE](LICENSE)), with a permission for training data beside it
-([LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).
+GPL-3.0-or-later, with the wolf Training Data Permission
+([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).
