@@ -12,6 +12,9 @@ pub const BGRX: int = 1
 
 const LARGEST: int = 32768
 
+// The top byte of an opaque pixel.
+const OPAQUE: int = 0xff000000
+
 /// Why a bitmap or a mask was not made.
 pub error BitmapError = {bad_size, bad_format, no_memory}
 
@@ -30,9 +33,19 @@ pub struct Mask {
     h: int,
 }
 
+fn fits(w: int, h: int) -> bool {
+    w >= 0 && h >= 0 && w <= LARGEST && h <= LARGEST
+}
+
 /// A bitmap of up to 32768 pixels a side: clear if it has alpha, else black.
 pub fn bitmap(w: int, h: int, format: int) -> Bitmap ! BitmapError {
-    no_memory
+    if !fits(w, h) then return bad_size
+    if format != BGRA && format != BGRX then return bad_format
+    var px = rows.pixels(w * h)?
+    if format == BGRX {
+        rows.fill(mut px, 0, w * h, OPAQUE as u32)
+    }
+    Bitmap { px: px, w: w, h: h, format: format }
 }
 
 /// Give the bitmap's memory back.
@@ -42,7 +55,9 @@ pub fn end_bitmap(take b: Bitmap) {
 
 /// A second bitmap with the same pixels.
 pub fn clone(b: Bitmap) -> Bitmap ! BitmapError {
-    no_memory
+    var px = rows.pixels(b.w * b.h)?
+    rows.blit(mut px, 0, b.px, 0, b.w * b.h, 0)
+    Bitmap { px: px, w: b.w, h: b.h, format: b.format }
 }
 
 /// Pixels across.
@@ -57,15 +72,22 @@ pub fn height(b: Bitmap) -> int {
 
 /// One pixel, which must exist: 0xAARRGGBB, multiplied by alpha.
 pub fn pixel(b: Bitmap, x: int, y: int) -> int {
-    0
+    assert(x >= 0 && x < b.w && y >= 0 && y < b.h)
+    let p = rows.peek(b.px, y * b.w + x) as int
+    if b.format == BGRX then p | OPAQUE else p
 }
 
 // For tests: store any 32 bits at all, as another program might.
-pub(pkg) fn poke(mut b: Bitmap, x: int, y: int, word: int) {}
+pub(pkg) fn poke(mut b: Bitmap, x: int, y: int, word: int) {
+    assert(x >= 0 && x < b.w && y >= 0 && y < b.h)
+    rows.put(mut b.px, y * b.w + x, word as u32)
+}
 
 /// A mask of up to 32768 pixels a side, covering nothing.
 pub fn mask(w: int, h: int) -> Mask ! BitmapError {
-    no_memory
+    if !fits(w, h) then return bad_size
+    let cov = rows.coverage(w * h)?
+    Mask { cov: cov, w: w, h: h }
 }
 
 /// Give the mask's memory back.
@@ -75,8 +97,15 @@ pub fn end_mask(take m: Mask) {
 
 /// One pixel's coverage. The pixel must exist.
 pub fn coverage(m: Mask, x: int, y: int) -> int {
-    0
+    assert(x >= 0 && x < m.w && y >= 0 && y < m.h)
+    rows.peek8(m.cov, y * m.w + x)
 }
 
 /// Store the same coverage in every pixel of `r` that exists.
-pub fn cover(mut m: Mask, r: Rect, value: int) {}
+pub fn cover(mut m: Mask, r: Rect, value: int) {
+    assert(value >= 0 && value <= 255)
+    let part = meet(r, rect(0, 0, m.w, m.h))
+    for y in part.y..part.y + part.h {
+        rows.fill8(mut m.cov, y * m.w + part.x, part.w, value)
+    }
+}
