@@ -6,6 +6,9 @@
     - `unsafe`, `extern` and `import c` appear in rows/ only.
     - In rows/: no `assume`, no pointer to `wrapping`, no pointer or address in a `pub` signature, a
       `# Safety:` comment on every `unsafe` block, and exactly the functions tests/surface.txt lists.
+    - Outside rows/ and the tests: exactly the public names tests/public.txt lists, each with a `///` comment.
+    - While tasks run, the function that started them only starts more. It writes nothing until the scope
+      ends, since a task may be reading it and no released compiler refuses that.
     - The modules of the package name each other in full (`use pigment.rows`): the short form does not
       resolve when pigment is a dependency.
     - Every file is formatted as `wolf fmt` would.
@@ -25,6 +28,30 @@ def code_of(line):
     return re.sub(r'"[^"]*"', '""', line).split("//")[0]
 
 
+def closing(text, start):
+    """The index of the brace that closes the one at start."""
+    depth = 0
+    for i in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return i
+    return len(text)
+
+
+def writes_beside_tasks(text):
+    """What a function does inside a scope besides starting tasks, if any of it writes."""
+    text = "\n".join(code_of(x) for x in text.split("\n"))
+    found = []
+    for m in re.finditer(r"\bscope\s+\w+\s*\{", text):
+        block = text[m.end():closing(text, m.end() - 1)]
+        while (task := re.search(r"\.spawn\(fn\(\)\s*\{", block)) is not None:
+            block = block[:task.start()] + block[closing(block, task.end() - 1) + 1:]
+        for line in block.split("\n"):
+            if re.search(r"\bmut\b|\btake\b|\bvar\b", line) or re.search(r"^\s*[\w.\[\]() ]+?\s*[-+*/|&^]?=(?!=)", re.sub(r"^\s*let\b.*", "", line)):
+                found.append(line.strip())
+    return found
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--tree", type=Path, default=ROOT)
@@ -32,6 +59,7 @@ def main():
     files = [f for f in sorted(tree.rglob("*.lu")) if not {".work", ".wolf-bin"} & set(f.relative_to(tree).parts)]
     bad = []
     surface = []
+    public = []
     for f in files:
         name = str(f.relative_to(tree))
         lines = f.read_text().split("\n")
@@ -57,14 +85,28 @@ def main():
                     above -= 1
                 if not any("# Safety:" in x for x in lines[above + 1:i]):
                     bad.append(f"{where} unsafe without a safety comment")
+        library = inside or name.count("/") == 0
+        if library:
+            bad += [f"{name} writes while tasks run: {x}" for x in writes_beside_tasks(f.read_text())]
+        if name.count("/") == 0:
+            for i, line in enumerate(lines):
+                m = re.match(r"pub (fn|struct|const|error) (\w+)", line)
+                if m:
+                    public.append(f"{m[1]} {m[2]}")
+                    above = i - 1
+                    while lines[above].startswith("#["):
+                        above -= 1
+                    if not lines[above].startswith("///"):
+                        bad.append(f"{name}:{i + 1} {m[2]} is public and not explained")
         if inside:
-            for m in re.finditer(r"(?ms)^pub(?:\(pkg\))? (fn|struct) (\w+)(.*?)\{", f.read_text()):
+            for m in re.finditer(r"(?ms)^pub(?:\(pkg\))? (fn|struct|error) (\w+)(.*?)\{", f.read_text()):
                 surface.append(f"{m[1]} {m[2]}")
                 if m[1] == "fn" and ("*" in m[3] or "u64" in m[3]):
                     bad.append(f"{name} {m[2]} shows a pointer or an address")
-    listed = [x for x in (tree / "tests/surface.txt").read_text().split("\n") if x and x[0] != "#"]
-    for x in sorted(set(surface) ^ set(listed)):
-        bad.append(f"rows/ {x} is {'not listed' if x in surface else 'listed and missing'} (tests/surface.txt)")
+    for file, names in (("tests/surface.txt", surface), ("tests/public.txt", public)):
+        listed = [x for x in (tree / file).read_text().split("\n") if x and x[0] != "#"]
+        for x in sorted(set(names) ^ set(listed)):
+            bad.append(f"{x} is {'not listed' if x in names else 'listed and missing'} ({file})")
     if len(files) < 5:
         bad.append(f"only {len(files)} source files were found")
     got = subprocess.run([WOLF, "fmt", "--check", *files], capture_output=True, text=True)
@@ -72,7 +114,7 @@ def main():
         bad.append("wolf fmt would change something: " + (got.stdout + got.stderr).strip()[:400])
     for b in bad:
         print("FAIL", b)
-    print("RED" if bad else "GREEN", f"source: {len(files)} files, {len(surface)} names in rows/")
+    print("RED" if bad else "GREEN", f"source: {len(files)} files, {len(surface)} names in rows/, {len(public)} public")
     return 1 if bad else 0
 
 

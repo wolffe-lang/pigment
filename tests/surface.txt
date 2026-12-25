@@ -26,3 +26,4 @@ struct File
 fn open_file
 fn end_file
 fn read
+error ReadError
