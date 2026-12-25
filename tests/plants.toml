@@ -286,10 +286,10 @@ red = ["text.cell"]
 [[plant]]
 name = "draw the last glyph of a run for what follows the run"
 file = "text.lu"
-within = "fn glyph_of("
+within = "fn own_glyph("
 edits = [["cp - f.first[low] >= end - f.place[low]", "false"]]
 engine = "checked"
-red = ["text.missing"]
+red = ["text.missing", "text.has_glyph"]
 
 [[plant]]
 name = "unpack the halves of a byte in the wrong order"
@@ -376,3 +376,17 @@ file = "compose.lu"
 within = "pub fn fetch_image("
 edits = [["|| r.images[i].solid", ""]]
 red = ["shared.image"]
+
+[[plant]]
+name = "draw a line past the area it was given"
+file = "text.lu"
+within = "pub fn text("
+edits = [["fit(a, plus(x, across)", "fit(Area { left: a.left, top: a.top, clip: rect(0, 0, dst.w, dst.h) }, plus(x, across)"]]
+red = ["text.bold_cut", "text.line"]
+
+[[plant]]
+name = "say that the question mark's stand-ins are glyphs"
+file = "text.lu"
+within = "pub fn has_glyph("
+edits = [["own_glyph(f, cp)", "glyph_of(f, cp)"]]
+red = ["text.has_glyph"]
