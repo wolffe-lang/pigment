@@ -344,7 +344,7 @@ fn refused() -> int ! {
 }
 
 fn tidy() {
-    for name in ["pool", "link", "dangling", "pipe", "empty"] {
+    for name in ["pool", "missing", "nowhere", "link", "dangling", "pipe", "empty"] {
         fs_remove(name) else |_| {}
     }
     fs_remove_dir("folder") else |_| {}

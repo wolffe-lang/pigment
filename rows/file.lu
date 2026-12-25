@@ -25,6 +25,12 @@ const PIECE: int = 262144
 
 /// Open a file by name. It stays readable when the name is gone.
 pub(pkg) fn open_file(path: str) -> File ! {no_file} {
+    opened(path, 98)?
+}
+
+// Open an existing file. `how` is the middle letter of the mode: 'b' to read,
+// '+' to write as well. Neither makes a file or cuts one.
+fn opened(path: str, how: int) -> File ! {no_file} {
     let n = path.len
     for i in 0..n {
         if path.bytes()[i] as int == 0 then return no_file
@@ -43,10 +49,10 @@ pub(pkg) fn open_file(path: str) -> File ! {no_file} {
         for i in 0..n {
             p[i] = path.bytes()[i] as int as u8
         }
-        // "rbe": read, bytes, and closed in a program this one starts.
+        // "rbe" or "r+e"; the last letter closes it in a program this one starts.
         let m = mode as *u8
         m[0] = 114
-        m[1] = 98
+        m[1] = how as u8
         m[2] = 101
         let stream = fopen(p, m)
         if stream.is_null() {

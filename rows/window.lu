@@ -3,6 +3,12 @@
 //! back, since a device may be very slow to read and another program may have
 //! changed what is there.
 
+extern "c" fn mmap(near: u64, len: u64, prot: i32, flags: i32, fd: i32, at: i64) -> *u8
+
+extern "c" fn munmap(base: *u8, len: u64) -> i32
+
+extern "c" fn dup(fd: i32) -> i32
+
 /// A mapping to store pixels in.
 pub(pkg) struct Window {
     base: u64,
@@ -14,6 +20,16 @@ pub(pkg) struct Window {
 /// is longer or shorter than was said. `refused`: the system would not map it.
 pub(pkg) error WindowError = {no_file, not_a_file, wrong_size, refused}
 
+// Where std's record of a file has its kind, its length, and the two numbers
+// that together tell it from every other file.
+const KIND: int = 0
+
+const LENGTH: int = 1
+
+const DEVICE: int = 9
+
+const INODE: int = 10
+
 /// No mapping at all.
 pub(pkg) fn no_window() -> Window {
     Window { base: 0, bytes: 0 }
@@ -21,22 +37,102 @@ pub(pkg) fn no_window() -> Window {
 
 /// Map part of what an open descriptor names. Only its number is needed.
 pub(pkg) fn window_of(number: int, at: int, bytes: int) -> Window ! {refused} {
-    if number < -9 then return refused
-    Window { base: 0, bytes: bytes }
+    if number < 0 || number > 2147483647 || at < 0 || bytes <= 0 then return refused
+    // # Safety: a new mapping at a place the system picks, so it covers nothing
+    // this program has. It starts at a page, so a pixel in it is aligned (5).
+    // Prot 3 is read and write, which devices ask for together; flag 1 is shared.
+    let base = unsafe { mmap(0, bytes as u64, 3, 1, number as i32, at as i64) as u64 }
+    // The system says no with the highest address there is.
+    if base == 0 || base == 0xffffffffffffffff {
+        return refused
+    }
+    Window { base: base, bytes: bytes }
 }
 
 /// Map a whole file by its name, under three rules: it is never created, a
 /// link is never followed, and its length must be exactly `bytes`.
 pub(pkg) fn window_on(path: str, bytes: int) -> Window ! WindowError {
-    if bytes < -9 then return refused
-    Window { base: 0, bytes: bytes }
+    // '+' opens for writing what is there already.
+    let f = opened(path, 43)?
+    let got = window_in(f, path, bytes)
+    end_file(take f)
+    got?
+}
+
+// Opening follows a link, so what was opened is compared with what the name
+// itself is, and that is done before a byte of it is mapped.
+fn window_in(f: File, path: str, bytes: int) -> Window ! WindowError {
+    let open = record_of(f)?
+    let named = fs_lstat(path) else {
+        return not_a_file
+    }
+    if open[KIND] != 0 || named[KIND] != 0 then return not_a_file
+    if open[DEVICE] != named[DEVICE] || open[INODE] != named[INODE] then return not_a_file
+    if open[LENGTH] != bytes then return wrong_size
+    window_of(f.fd, 0, bytes)?
+}
+
+// What std says about an open file.
+fn record_of(f: File) -> List[int] ! {refused} {
+    // # Safety: the copy of the number is a new descriptor that only the handle
+    // below has, and closing that handle ends it, once (3).
+    let twin = unsafe { dup(f.fd as i32) as int }
+    let h = fs_adopt(twin) else {
+        return refused
+    }
+    let r = fs_fstat_record(h) else {
+        fs_close(h) else |_| {}
+        return refused
+    }
+    fs_close(h) else |_| {}
+    r
 }
 
 /// End the mapping.
-pub(pkg) fn end_window(take w: Window) {}
+pub(pkg) fn end_window(take w: Window) {
+    // # Safety: `take` ends the caller's use; base and length are the ones the
+    // system gave the mapping (3).
+    unsafe {
+        let _ = munmap(w.base as *u8, w.bytes as u64)
+    }
+}
+
+// The address of byte `at`, once n whole pixels from there are known to exist (1).
+fn window_at(w: Window, at: int, n: int) -> u64 {
+    assert(at >= 0 && at % 4 == 0 && n >= 0 && at <= w.bytes && n <= (w.bytes - at) / 4)
+    w.base + at as u64
+}
 
 /// Store n pixels from byte `at` of the window. `set` is or-ed into each.
-pub(pkg) fn put_out(mut w: Window, at: int, s: Pixels, from: int, n: int, set: u32) {}
+#[allow(w1002)]
+pub(pkg) fn put_out(mut w: Window, at: int, s: Pixels, from: int, n: int, set: u32) {
+    let da = window_at(w, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: both ranges are checked (1) and share nothing (2). The window is
+    // only written, so what another program puts there is never believed (4).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            dst[i] = src[i] | set
+        }
+    }
+}
 
 /// The same as opaque pixels with red and blue exchanged.
-pub(pkg) fn put_out_swapped(mut w: Window, at: int, s: Pixels, from: int, n: int) {}
+#[allow(w1002)]
+pub(pkg) fn put_out_swapped(mut w: Window, at: int, s: Pixels, from: int, n: int) {
+    let da = window_at(w, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: as in `put_out` (1, 2, 4).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            let p = src[i]
+            dst[i] = 0xff000000 | p & 0x0000ff00 | p >> 16 & 0x000000ff | (p & 0x000000ff) << 16
+        }
+    }
+}

@@ -53,7 +53,9 @@ pub fn open_shared(path: str, bytes: int) -> Shared ! {no_file} {
 }
 
 /// Open a file of exactly `bytes` bytes to `store` to. It is never created, and
-/// a name that is a link is refused before anything is written.
+/// a name that is a link is refused before anything is written. Only for a file
+/// that is this program's own to resize: if it is cut short while it is mapped,
+/// a `store` past its end stops the program.
 pub fn map_pool(path: str, bytes: int) -> Shared ! PoolError {
     let w = rows.window_on(path, bytes)?
     Shared { file: rows.closed_file(), window: w, writes: true, bytes: bytes }
@@ -111,6 +113,7 @@ pub fn fetch(
     from: Layout,
     part: Rect,
 ) -> () ! FetchError {
+    assert(!s.writes)
     if !lies_in(from, s.bytes) then return outside
     let p = meet(meet(part, rect(0, 0, from.w, from.h)), rect(0, 0, dst.w, dst.h))
     if is_empty(p) then return
@@ -147,5 +150,17 @@ pub fn fetch(
 /// alpha looks as it does over black. `to` must have been made by `map_pool` or
 /// `map_shared`. `outside`: the layout does not fit it, or is misaligned.
 pub fn store(mut to: Shared, into: Layout, order: int, from: Bitmap, part: Rect) -> () ! {outside} {
-    if order < -9 then return outside
+    assert(to.writes && (order == BGRA || order == BGRX || order == RGBX))
+    if !lies_in(into, to.bytes) then return outside
+    let p = meet(meet(part, rect(0, 0, into.w, into.h)), rect(0, 0, from.w, from.h))
+    let set = if order == BGRX then OPAQUE as u32 else top_byte(from)
+    for i in 0..p.h {
+        let at = into.at + (p.y + i) * into.stride + p.x * 4
+        let first = (p.y + i) * from.w + p.x
+        if order == RGBX {
+            rows.put_out_swapped(mut to.window, at, from.px, first, p.w)
+        } else {
+            rows.put_out(mut to.window, at, from.px, first, p.w, set)
+        }
+    }
 }
