@@ -48,3 +48,4 @@ shared.short
 shared.shortened_between
 shared.shortened_during
 shared.refused
+pieces.cap

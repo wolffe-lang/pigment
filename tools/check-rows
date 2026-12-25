@@ -28,9 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
-NATIVE_ONLY = ("shared",)
+NATIVE_ONLY = ("shared", "pieces")
 REFUSALS = ("refusals", "misuse")
 SECONDS = 300
 
@@ -54,7 +54,21 @@ def stage(tree, work, family):
     shutil.copy(ROOT / "tests" / family / "main.lu", home / "main.lu")
     for name in SHARED:
         (home / name).symlink_to(ROOT / "tests" / name)
-    (home / "pigment").symlink_to(tree)
+    stand_in = ROOT / "tests" / family / "stand-in.txt"
+    if not stand_in.exists():
+        (home / "pigment").symlink_to(tree)
+        return home
+    # A copy of the library in which one C function is a function of the test's.
+    for f in [*tree.glob("*.lu"), *tree.glob("rows/*.lu")]:
+        to = home / "pigment" / f.relative_to(tree)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, to)
+    body = stand_in.read_text()
+    head = 'extern "c" ' + body.split(" {")[0]
+    path = home / "pigment" / "rows" / "file.lu"
+    if path.read_text().count(head + "\n") != 1:
+        raise SystemExit(f"FAIL {family}: {head!r} is not declared once in rows/file.lu")
+    path.write_text(path.read_text().replace(head + "\n", body))
     return home
 
 
@@ -62,7 +76,8 @@ def build(home):
     got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
     if got.returncode != 0:
         text = got.stdout + got.stderr
-        print(text[max(text.find("error"), 0):][:4000])
+        at = min([i for i in (text.find("error["), text.find("wolf build: cannot")) if i >= 0], default=0)
+        print(text[at:][:4000])
         raise SystemExit(f"FAIL {home.name}: it does not build")
 
 

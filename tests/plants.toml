@@ -254,3 +254,10 @@ within = "fn top_byte("
 edits = [["fn top_byte(", "fn unused() {}\n\npub fn top_byte("]]
 gate = "source"
 red = ["is not listed (tests/public.txt)", "is public and not explained"]
+
+[[plant]]
+name = "ask the system for everything at once"
+file = "rows/file.lu"
+within = "fn read("
+edits = [["if all - done < PIECE then all - done else PIECE", "all - done"]]
+red = ["pieces.cap"]

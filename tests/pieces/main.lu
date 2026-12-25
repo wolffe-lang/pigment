@@ -1,0 +1,45 @@
+//! How much one system call asks for. This family is built with a copy of the
+//! library whose `pread` is the one in stand-in.txt: it stores nothing, refuses
+//! to be asked for more than 256 KiB, and past the middle of the file says it
+//! read less than was asked, as a system may.
+
+use check
+use pigment
+
+fn main() -> !int {
+    var row = check.row("pieces.cap")
+    fs_write_bytes("pool", [1 as byte])?
+    let s = pigment.open_shared("pool", 8000000)?
+    var r = pigment.reader()?
+    var b = pigment.bitmap(1000, 1000, pigment.BGRA)?
+    let from = pigment.Layout { at: 0, stride: 4000, w: 1000, h: 1000 }
+    let gaps = pigment.Layout { at: 0, stride: 8000, w: 1000, h: 1000 }
+    let slow = pigment.Layout { at: 4000000, stride: 4000, w: 1000, h: 1000 }
+    let all = pigment.rect(0, 0, 1000, 1000)
+    var i: int = 0
+    for l in [from, gaps, slow] {
+        // The whole picture, a wide part, and a sliver.
+        for part in [copy all, pigment.rect(1, 1, 998, 998), pigment.rect(5, 0, 3, 1000)] {
+            var end: int = 0
+            pigment.fetch(mut b, mut r, s, l, part) else |e| match e {
+                outside => {
+                    end = 1
+                },
+                short => {
+                    end = 2
+                },
+                io => {
+                    end = 3
+                },
+            }
+            check.same(mut row, end, 0, i, 0)
+            i += 1
+        }
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_reader(take r)
+    pigment.end_shared(take s)
+    let bad = check.close(row)
+    print("DONE pieces")
+    if bad == 0 then 0 else 1
+}
