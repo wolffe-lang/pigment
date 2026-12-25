@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""The row loops still use vector instructions.
+
+    python3 -I tools/check-vectors [--tree DIR] [--show]
+
+A loop that stops being vectorised gives the same pixels three or four times more slowly, and no other
+test would notice. Timing it on a shared machine proves nothing, so this asks the compiler: for each loop,
+a program that calls it once with a length known only at run time is compiled to LLVM's intermediate code,
+and clang is asked which loops it vectorises for x86-64 with nothing beyond SSE2, which is what a released
+wolf builds for. A loop clang turns into the C library's fill or copy is as good. The answer does not
+depend on the speed or the load of the machine this runs on.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+
+# Name: (the call, loops that must be vectorised, the fewest elements a step).
+LOOPS = {
+    "fill": ("rows.fill(mut d, 0, n, 7)", 1, 4),
+    "fill8": ("rows.fill8(mut m, 0, n, 7)", 1, 16),
+    "blit": ("rows.blit(mut d, 0, s, 0, n, 0xff000000)", 1, 4),
+    "blit_swapped": ("rows.blit_swapped(mut d, 0, s, 0, n)", 1, 4),
+    "blit8": ("rows.blit8(mut m, 0, o, 0, n)", 1, 16),
+    "shift": ("rows.shift(mut d, n, 5, n)", 1, 4),
+    "over": ("rows.over(mut d, 0, s, 0, n, 0, 0)", 1, 4),
+    "over_faded": ("rows.over_faded(mut d, 0, s, 0, n, n, 0, 0)", 1, 4),
+    "tint": ("rows.tint(mut d, 0, n, 0x80402010, 0)", 1, 4),
+    "stamp": ("rows.stamp(mut d, 0, m, 0, n, 0xff402010, 0)", 1, 4),
+}
+
+PROGRAM = """use pigment.rows
+
+fn main() -> !int {{
+    let n = env_args().len
+    var d = rows.pixels(n * 2)?
+    var s = rows.pixels(n * 2)?
+    var m = rows.coverage(n * 2)?
+    var o = rows.coverage(n * 2)?
+    rows.put(mut s, 0, 1)
+    rows.put8(mut o, 0, 1)
+    {call}
+    print("{{rows.peek(d, 0)}} {{rows.peek8(m, 0)}}")
+    0
+}}
+"""
+
+
+def widths(tree, name, call):
+    home = ROOT / ".work" / "vectors" / name
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    (home / "main.lu").write_text(PROGRAM.format(call=call))
+    (home / "pigment").symlink_to(tree)
+    got = subprocess.run([WOLF, "build", "--release", "--emit=llvm-ir", "main.lu", "-o", "main.ll"],
+                         cwd=home, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit(f"FAIL {name}: it does not build\n{got.stderr[-2000:]}")
+    # The code is the same on every host; only its target and section names are not.
+    code = (home / "main.ll").read_text()
+    code = re.sub(r"(?m)^target (datalayout|triple).*$", "", code)
+    code = re.sub(r' section "[^"]*"', "", code)
+    (home / "main.ll").write_text(code)
+    got = subprocess.run(["clang", "-O2", "-fPIC", "-target", "x86_64-unknown-linux-gnu", "-Wno-override-module",
+                          "-Rpass=loop-(vectorize|idiom)", "-c", "main.ll", "-o", "main.o"],
+                         cwd=home, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit(f"FAIL {name}: clang refused it\n{got.stderr[-2000:]}")
+    found = [int(w) for w in re.findall(r"vectorized loop \(vectorization width: (\d+)", got.stderr)]
+    # A loop replaced by the C library's own fill or copy counts as sixteen bytes a step.
+    return found + [16] * len(re.findall(r"call to llvm\.mem(?:set|cpy|move)", got.stderr))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    p.add_argument("--show", action="store_true")
+    a = p.parse_args()
+    bad = 0
+    for name, (call, loops, least) in LOOPS.items():
+        found = widths(a.tree.resolve(), name, call)
+        good = len([w for w in found if w >= least]) >= loops
+        bad += not good
+        if a.show or not good:
+            print("PASS" if good else "FAIL", f"{name}: vectorised {found}, wanted {loops} of at least {least}")
+    print("RED" if bad else "GREEN", f"vectors: {len(LOOPS) - bad} of {len(LOOPS)} loops")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
