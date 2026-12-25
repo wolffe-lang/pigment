@@ -174,10 +174,22 @@ fn some(mut seed: int, room: int) -> pigment.Rect {
     pigment.rect(x, y, w, h)
 }
 
+// A rectangle to draw in: mostly most of the bitmap, now and then a sliver.
+fn roomy(mut seed: int) -> pigment.Rect {
+    if check.below(mut seed, 5) == 0 {
+        return some(mut seed, 9)
+    }
+    let x = check.below(mut seed, 6) - 3
+    let y = check.below(mut seed, 5) - 3
+    let w = 8 + check.below(mut seed, 10)
+    let h = 6 + check.below(mut seed, 8)
+    pigment.rect(x, y, w, h)
+}
+
 fn call(kind: int, mut seed: int) -> Call {
-    let r = some(mut seed, 14)
-    let x = check.below(mut seed, 16) - 5
-    let y = check.below(mut seed, 12) - 5
+    let r = roomy(mut seed)
+    let x = check.below(mut seed, 12) - 4
+    let y = check.below(mut seed, 9) - 3
     let thick = check.below(mut seed, 5) - 1
     let pick = check.below(mut seed, 4)
     let any = check.below(mut seed, 256)
@@ -193,6 +205,7 @@ fn call(kind: int, mut seed: int) -> Call {
     Call { kind: kind, x: x, y: y, r: r, thick: thick, alpha: any, dx: dx, dy: dy, c: c }
 }
 
+// Compare the whole bitmap; answer how many pixels the call should change.
 fn compare(
     mut r: check.Row,
     s: Set,
@@ -202,18 +215,23 @@ fn compare(
     ox: int,
     oy: int,
     case: int,
-) {
+) -> int {
+    var changed: int = 0
     for y in 0..H {
         for x in 0..W {
-            check.same(
-                mut r,
-                pigment.pixel(s.dst, x, y),
-                want(s, c, one, two, ox, oy, x, y),
-                case,
-                y * 100 + x,
-            )
+            let p = want(s, c, one, two, ox, oy, x, y)
+            check.same(mut r, pigment.pixel(s.dst, x, y), p, case, y * 100 + x)
+            if p != s.was[y * W + x] {
+                changed += 1
+            }
         }
     }
+    changed
+}
+
+// A row whose calls hardly change anything shows nothing, so it fails.
+fn enough(mut r: check.Row, changed: int, calls: int) {
+    check.same(mut r, if changed >= calls * 5 then 1 else 0, 1, changed, calls)
 }
 
 // Generated calls in generated areas, two deep, for every pair of formats.
@@ -223,24 +241,26 @@ fn generated(full: bool) -> int ! pigment.BitmapError {
     let rounds = if full then 400 else 2
     for kind in 0..KINDS {
         var r = check.row(name(kind))
+        var changed: int = 0
         for pair in 0..4 {
             var s = set(pair % 2, pair / 2)?
             for case in 0..rounds {
                 deal(mut s, mut seed)
                 let c = call(kind, mut seed)
-                let one = some(mut seed, 18)
-                let two = some(mut seed, 18)
+                let one = roomy(mut seed)
+                let two = roomy(mut seed)
                 let outer = pigment.inside(pigment.area(s.dst), one)
                 if case % 2 == 0 {
                     act(mut s, pigment.inside(outer, two), c)
-                    compare(mut r, s, c, one, two, one.x + two.x, one.y + two.y, case)
+                    changed += compare(mut r, s, c, one, two, one.x + two.x, one.y + two.y, case)
                 } else {
                     act(mut s, pigment.clipped(outer, two), c)
-                    compare(mut r, s, c, one, two, one.x, one.y, case)
+                    changed += compare(mut r, s, c, one, two, one.x, one.y, case)
                 }
             }
             finish(take s)
         }
+        enough(mut r, changed, rounds * 4)
         bad += check.close(r)
     }
     bad
@@ -253,6 +273,8 @@ fn edges(full: bool) -> int ! pigment.BitmapError {
     var seed: int = 7
     var s = set(pigment.BGRA, pigment.BGRA)?
     let all = pigment.rect(0, 0, W, H)
+    var changed: int = 0
+    var calls: int = 0
     for kind in 0..KINDS {
         for place in 0..49 {
             if !full && place % 7 != kind {
@@ -279,10 +301,12 @@ fn edges(full: bool) -> int ! pigment.BitmapError {
                 c: ink,
             }
             act(mut s, pigment.area(s.dst), c)
-            compare(mut r, s, c, all, all, 0, 0, kind * 100 + place)
+            changed += compare(mut r, s, c, all, all, 0, 0, kind * 100 + place)
+            calls += 1
         }
     }
     finish(take s)
+    enough(mut r, changed, calls)
     check.close(r)
 }
 
@@ -298,6 +322,8 @@ fn extremes() -> int ! pigment.BitmapError {
     deal(mut s, mut seed)
     let a = pigment.area(s.dst)
     for v in [low, low + 1, -HIGH / 2, HIGH / 2, HIGH - 1, HIGH] {
+        // About as far the other way.
+        let back = if v > 0 then 0 - v else 0 - (v + 1)
         for w in [low, -1, 0, 1, HIGH] {
             // From far left, HIGH pixels end just short of the bitmap.
             if v == -HIGH / 2 && w == HIGH {
@@ -310,10 +336,10 @@ fn extremes() -> int ! pigment.BitmapError {
             pigment.outline(mut s.dst, a, far, HIGH, ink)
             pigment.shift(mut s.dst, a, far, 1, 1)
             pigment.blit(mut s.dst, a, 0, 0, s.src, far)
-            pigment.fill(mut s.dst, pigment.inside(a, far), pigment.rect(-v, 0, W, H), ink)
+            pigment.fill(mut s.dst, pigment.inside(a, far), pigment.rect(back, 0, W, H), ink)
             pigment.fill(
                 mut s.dst,
-                pigment.inside(pigment.inside(a, far), pigment.rect(0 - (v + 1), 0, HIGH, H)),
+                pigment.inside(pigment.inside(a, far), pigment.rect(back, 0, HIGH, H)),
                 pigment.rect(0, 0, W, H),
                 ink,
             )
