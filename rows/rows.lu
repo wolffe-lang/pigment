@@ -13,6 +13,11 @@ fn coverage_at(m: Coverage, at: int, n: int) -> u64 {
     m.base + at as u64
 }
 
+// Two ranges of bytes share none (2).
+fn apart(a: u64, an: int, b: u64, bn: int) {
+    assert(a + an as u64 <= b || b + bn as u64 <= a)
+}
+
 /// Store one pixel.
 #[allow(w1002)]
 pub(pkg) fn put(mut d: Pixels, at: int, word: u32) {
@@ -49,25 +54,120 @@ pub(pkg) fn peek8(s: Coverage, at: int) -> int {
 }
 
 /// Store the same pixel n times.
-pub(pkg) fn fill(mut d: Pixels, at: int, n: int, word: u32) {}
+#[allow(w1002)]
+pub(pkg) fn fill(mut d: Pixels, at: int, n: int, word: u32) {
+    let da = pixels_at(d, at, n)
+    // # Safety: pixels_at checked the range (1).
+    unsafe {
+        let dst = da as *u32
+        for i in 0..n {
+            dst[i] = word
+        }
+    }
+}
 
 /// Store the same coverage n times.
-pub(pkg) fn fill8(mut d: Coverage, at: int, n: int, value: int) {}
+#[allow(w1002)]
+pub(pkg) fn fill8(mut d: Coverage, at: int, n: int, value: int) {
+    let da = coverage_at(d, at, n)
+    assert(value >= 0 && value <= 255)
+    let v = value as u8
+    // # Safety: coverage_at checked the range (1).
+    unsafe {
+        let dst = da as *u8
+        for i in 0..n {
+            dst[i] = v
+        }
+    }
+}
 
 /// Copy n pixels. `set` is or-ed into each: 0xff000000 makes them opaque.
-pub(pkg) fn blit(mut d: Pixels, at: int, s: Pixels, from: int, n: int, set: u32) {}
+#[allow(w1002)]
+pub(pkg) fn blit(mut d: Pixels, at: int, s: Pixels, from: int, n: int, set: u32) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            dst[i] = src[i] | set
+        }
+    }
+}
 
 /// Copy n pixels as opaque ones with red and blue exchanged.
-pub(pkg) fn blit_swapped(mut d: Pixels, at: int, s: Pixels, from: int, n: int) {}
+#[allow(w1002)]
+pub(pkg) fn blit_swapped(mut d: Pixels, at: int, s: Pixels, from: int, n: int) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(s, from, n)
+    apart(da, n * 4, sa, n * 4)
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        for i in 0..n {
+            let p = src[i]
+            dst[i] = 0xff000000 | p & 0x0000ff00 | p >> 16 & 0x000000ff | (p & 0x000000ff) << 16
+        }
+    }
+}
 
 /// Copy n bytes of coverage.
-pub(pkg) fn blit8(mut d: Coverage, at: int, s: Coverage, from: int, n: int) {}
+#[allow(w1002)]
+pub(pkg) fn blit8(mut d: Coverage, at: int, s: Coverage, from: int, n: int) {
+    let da = coverage_at(d, at, n)
+    let sa = coverage_at(s, from, n)
+    apart(da, n, sa, n)
+    // # Safety: both ranges are checked (1) and share nothing (2).
+    unsafe {
+        let dst = da as *u8
+        let src = sa as *u8
+        for i in 0..n {
+            dst[i] = src[i]
+        }
+    }
+}
 
 /// Copy n pixels inside one block; the two ranges may overlap.
-pub(pkg) fn shift(mut d: Pixels, at: int, from: int, n: int) {}
+#[allow(w1002)]
+pub(pkg) fn shift(mut d: Pixels, at: int, from: int, n: int) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(d, from, n)
+    // # Safety: both ranges are checked (1). They may overlap, so the copy runs
+    // from the end that is not yet overwritten: a pixel is read before it is lost.
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        if at > from {
+            for i in 0..n {
+                dst[n - 1 - i] = src[n - 1 - i]
+            }
+        } else {
+            for i in 0..n {
+                dst[i] = src[i]
+            }
+        }
+    }
+}
 
 /// Store n pixels from bytes in memory order, starting at byte `from`.
-pub(pkg) fn load(mut d: Pixels, at: int, bytes: List[byte], from: int, n: int, set: u32) {}
+#[allow(w1002)]
+pub(pkg) fn load(mut d: Pixels, at: int, bytes: List[byte], from: int, n: int, set: u32) {
+    let da = pixels_at(d, at, n)
+    assert(from >= 0 && from <= bytes.len && n <= (bytes.len - from) / 4)
+    // # Safety: pixels_at checked the range (1); the list checks its own.
+    unsafe {
+        let dst = da as *u32
+        for i in 0..n {
+            let j = from + i * 4
+            let low = bytes[j] as int | bytes[j + 1] as int << 8
+            let high = bytes[j + 2] as int << 16 | bytes[j + 3] as int << 24
+            dst[i] = (low | high) as u32 | set
+        }
+    }
+}
 
 /// Source over destination. `set_s` is or-ed into each source pixel before,
 /// `set_d` into each result after: 0xff000000 where that side is opaque.
