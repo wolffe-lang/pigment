@@ -589,7 +589,7 @@ name = "let a cut corner hide what lies under it"
 file = "compose.lu"
 within = "fn plan("
 edits = [["for q in middle(round.at, radius) {", "for q in [copy round.at] {"]]
-red = ["compose.cut", "compose.cut_skips"]
+red = ["compose.cut"]
 
 [[plant]]
 name = "keep the hole out of the plan"

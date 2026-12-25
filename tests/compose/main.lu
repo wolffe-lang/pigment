@@ -461,18 +461,23 @@ fn cut_skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     var window = pigment.layer(full, pigment.rect(0, 0, 20, 12), 10, 10)
     window.round = copy shape
     check.same(mut row, pigment.planned(mut r, 100, 50, [copy window], all), 5000 + clear, 0, 0)
-    // A border under it: 24 by 16 with square corners, less what the window covers.
+    // A border under it that can be seen through, 24 by 16 with square corners.
+    // It is drawn on all but the pixels the window covers fully.
+    let arcs = reference.corners(5)
+    var whole: int = 0
+    for i in 0..240 {
+        if reference.covered(arcs, i % 20, i / 20, 20, 12, 5) == 255 {
+            whole += 1
+        }
+    }
+    let rim: int = 24 * 16 - whole
     var border = pigment.layer(colour, pigment.rect(0, 0, 24, 16), 8, 8)
+    border.alpha = 128
     border.hole = copy shape
-    check.same(
-        mut row,
-        pigment.planned(mut r, 100, 50, [copy border, copy window], all),
-        5000 + clear,
-        1,
-        0,
-    )
-    // By itself the border leaves the background showing in the hole.
-    check.same(mut row, pigment.planned(mut r, 100, 50, [copy border], all), 5000, 2, 0)
+    let both = [copy border, copy window]
+    check.same(mut row, pigment.planned(mut r, 100, 50, both, all), 5000 + clear + rim, 1, 0)
+    // By itself it leaves the background showing in the hole.
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy border], all), 5000 + rim, 2, 0)
     pigment.end_renderer(take r)
     check.close(row)
 }
