@@ -1,0 +1,149 @@
+# Planted faults. tools/check-plants puts each into a copy of the library and
+# demands that the named rows, refusals, loops or rules fail. `within` limits an
+# edit to one function. A plant whose text is no longer found is itself a failure.
+
+[[plant]]
+name = "divide by 256"
+file = "rows/rows.lu"
+within = "fn scaled("
+edits = [["rb + (rb >> 8 & 0x00ff00ff) >> 8", "rb >> 8"], ["ag + (ag >> 8 & 0x00ff00ff) &", "ag &"], [" + 0x00800080", ""]]
+red = ["arith.worked", "arith.products", "rows.over"]
+
+[[plant]]
+name = "round down"
+file = "rows/rows.lu"
+within = "fn scaled("
+edits = [[" + 0x00800080", ""]]
+red = ["arith.products", "rows.over_faded"]
+
+[[plant]]
+name = "take the source as not yet multiplied by alpha"
+file = "rows/rows.lu"
+within = "fn blended("
+edits = [["s + scaled", "scaled(s, s >> 24) + scaled"]]
+red = ["arith.worked", "rows.over", "rows.tint"]
+
+[[plant]]
+name = "stop the program when a channel overflows"
+file = "rows/rows.lu"
+within = "fn blended("
+edits = [["s + scaled(d, 255 - (s >> 24))", "(s as u32 + scaled(d, 255 - (s >> 24)) as u32) as wrapping[u32]"]]
+red = ["rows.invalid"]
+
+[[plant]]
+name = "leave the unused byte of an opaque copy as it was"
+file = "rows/rows.lu"
+within = "fn blit("
+edits = [["src[i] | set", "src[i]"]]
+red = ["rows.blit.opaque"]
+
+[[plant]]
+name = "leave the unused byte of an opaque result as it was"
+file = "rows/rows.lu"
+within = "fn over("
+edits = [["as u32 | set_d", "as u32"]]
+red = ["rows.over.opaque_result"]
+
+[[plant]]
+name = "keep red and blue where they are"
+file = "rows/rows.lu"
+within = "fn blit_swapped("
+edits = [["p >> 16 & 0x000000ff", "p & 0x000000ff"], ["(p & 0x000000ff) << 16", "p & 0x00ff0000"]]
+red = ["rows.blit_swapped"]
+
+[[plant]]
+name = "miss the last pixel"
+file = "rows/rows.lu"
+within = "fn over("
+edits = [["for i in 0..n {", "for i in 0..n - 1 {"]]
+red = ["rows.over", "rows.invalid"]
+
+[[plant]]
+name = "write one pixel too many"
+file = "rows/rows.lu"
+within = "fn fill("
+edits = [["for i in 0..n {", "for i in 0..n + 1 {"]]
+red = ["rows.fill"]
+
+[[plant]]
+name = "ignore the coverage"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [["scaled(p, cov[i] as wrapping[u32])", "p"]]
+red = ["rows.stamp"]
+
+[[plant]]
+name = "ignore the constant alpha"
+file = "rows/rows.lu"
+within = "fn over_faded("
+edits = [["scaled((src[i] | set_s) as wrapping[u32], kk)", "(src[i] | set_s) as wrapping[u32]"]]
+red = ["rows.over_faded", "rows.over_faded.opaque"]
+
+[[plant]]
+name = "draw a glyph's row mirrored"
+file = "rows/rows.lu"
+within = "fn bits("
+edits = [["n - 1 - i", "i"]]
+red = ["rows.bits"]
+
+[[plant]]
+name = "load bytes in the other order"
+file = "rows/rows.lu"
+within = "fn load("
+edits = [["bytes[j] as int |", "bytes[j + 1] as int |"], ["bytes[j + 1] as int << 8", "bytes[j] as int << 8"]]
+red = ["rows.load"]
+
+[[plant]]
+name = "always move from the front"
+file = "rows/rows.lu"
+within = "fn shift("
+edits = [["if at > from then left - size else n - left", "n - left"]]
+red = ["rows.shift.up"]
+
+[[plant]]
+name = "two pointers into one block, one read and one written"
+file = "rows/rows.lu"
+within = "fn piece("
+edits = [["dst.with_addr(sa as uint)", "sa as *u32"]]
+engine = "checked"
+red = ["rows.shift.up"]
+
+[[plant]]
+name = "do not check a range of pixels"
+file = "rows/rows.lu"
+within = "fn pixels_at("
+edits = [["assert(at >= 0 && n >= 0 && at <= m.len && n <= m.len - at)", ""]]
+engine = "checked"
+red = ["put.after", "fill.after", "over.source", "bits.after"]
+
+[[plant]]
+name = "do not check a range of coverage"
+file = "rows/rows.lu"
+within = "fn coverage_at("
+edits = [["assert(at >= 0 && n >= 0 && at <= m.len && n <= m.len - at)", ""]]
+engine = "checked"
+red = ["put8.after", "fill8.after", "stamp.source"]
+
+[[plant]]
+name = "a way out of the loop, which stops the vectoriser"
+file = "rows/rows.lu"
+within = "fn over("
+edits = [["for i in 0..n {", "for i in 0..n {\nif src[i] == 0x12345678 then return"]]
+gate = "vectors"
+red = ["over:"]
+
+[[plant]]
+name = "a pointer the interpreter reads one byte wide"
+file = "rows/rows.lu"
+within = "fn fill("
+edits = [["da as *u32", "da as *wrapping[u32]"]]
+gate = "source"
+red = ["a pointer to a wrapping number"]
+
+[[plant]]
+name = "an unsafe block that does not say why"
+file = "rows/rows.lu"
+within = "fn put("
+edits = [["# Safety:", ""]]
+gate = "source"
+red = ["unsafe without a safety comment"]

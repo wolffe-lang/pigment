@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Each planted fault in tests/plants.toml must turn its own rows red.
+
+    python3 -I tools/check-plants [--only WORDS]
+
+The fault goes into a copy of the library; the tests stay as they are. A plant passes when every name in
+its `red` list is among the failures. The run starts with the unchanged copy, which must be green, so that a
+gate that is red for another reason cannot pass for a caught fault.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+COPY = ROOT / ".work" / "plants" / "tree"
+
+
+def fresh():
+    shutil.rmtree(COPY, ignore_errors=True)
+    COPY.mkdir(parents=True)
+    for name in subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n"):
+        if name.endswith(".lu") or name in ("wolf.pkg", "tests/surface.txt"):
+            (COPY / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, COPY / name)
+
+
+def spoil(plant):
+    path = COPY / plant["file"]
+    text = path.read_text()
+    start = text.index(plant["within"])
+    end = text.index("\n}\n", start)
+    part = text[start:end]
+    for old, new in plant["edits"]:
+        if old not in part:
+            raise SystemExit(f"FAIL {plant['name']}: {old!r} is not in {plant['within']}")
+        part = part.replace(old, new)
+    path.write_text(text[:start] + part + text[end:])
+
+
+def gate(kind, engine):
+    args = {"rows": ["tools/check-rows", "--quiet", "--engine", engine],
+            "vectors": ["tools/check-vectors"], "source": ["tools/check-source"]}[kind]
+    got = subprocess.run([sys.executable, "-I", *args, "--tree", COPY], cwd=ROOT, capture_output=True, text=True)
+    return got.returncode, got.stdout + got.stderr
+
+
+def failed(name, out):
+    lines = [x for x in out.splitlines() if x.startswith("FAIL")]
+    if " " in name or name.endswith(":"):
+        return any(name in x for x in lines)
+    word = re.compile(rf"(FAIL|row|refusal) {re.escape(name)}(?![\w.])")
+    return any(word.search(x) for x in lines)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--only")
+    only = p.parse_args().only
+    plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
+              if not only or only in x["name"]]
+    fresh()
+    for kind, engine in sorted({(x.get("gate", "rows"), x.get("engine", "native")) for x in plants}):
+        code, out = gate(kind, engine)
+        if code != 0:
+            print(out[-3000:])
+            raise SystemExit(f"FAIL the unchanged library is not green on {kind} ({engine})")
+    bad = 0
+    for plant in plants:
+        fresh()
+        spoil(plant)
+        code, out = gate(plant.get("gate", "rows"), plant.get("engine", "native"))
+        missed = [x for x in plant["red"] if not failed(x, out)]
+        if "does not build" in out:
+            missed = ["it does not build"]
+        if code == 0 or missed:
+            bad += 1
+            print(f"FAIL {plant['name']}: not caught by {', '.join(missed) or 'anything'}")
+            print("    " + "\n    ".join(out.splitlines()[-6:]))
+        else:
+            print(f"PASS {plant['name']}: {', '.join(plant['red'])}")
+    print("RED" if bad or not plants else "GREEN", f"plants: {len(plants) - bad} of {len(plants)} caught")
+    return 1 if bad or not plants else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
