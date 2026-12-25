@@ -33,6 +33,7 @@ fn main() -> !int {
     if restless {
         for _ in 0..300 {
             time_sleep_ms(20)
+            print("WAKE")
         }
     } else {
         time_sleep_ms(6000)

@@ -5,8 +5,9 @@
 
 A desktop at rest must not wake the processor. This runs tests/idle, which draws in 1, 4 and 8 tasks at a
 time and then sleeps, and counts for three seconds how often any of its threads is switched to. The last run
-is the control: a program that wakes fifty times a second. If that one looks quiet, the counter is broken
-and the others prove nothing.
+is the control: a program that wakes on purpose and says so each time. The counter must see at least as many
+wakes as the program reports, or it is broken and the others prove nothing. How many that is depends on the
+machine: a hosted runner stretches a sleep of 20 ms to three times that.
 """
 import ctypes
 import platform
@@ -15,6 +16,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
@@ -38,19 +42,21 @@ def switches(pid):
     return info[20], info[21]
 
 
-def rest(args):
+def rest(args, settle=1):
+    """(wakes counted, wakes the program reported, threads) over SECONDS of rest."""
     p = subprocess.Popen([HOME / "main.bin", *args], stdout=subprocess.PIPE, text=True)
     try:
         if p.stdout.readline().strip() != "REST":
             raise SystemExit(f"FAIL idle {args}: it did not come to rest")
-        time.sleep(1)
+        time.sleep(settle)
         before, _ = switches(p.pid)
         time.sleep(SECONDS)
         after, threads = switches(p.pid)
-        return after - before, threads
     finally:
         p.kill()
+        said = p.stdout.read().split("\n").count("WAKE")
         p.wait()
+    return after - before, said, threads
 
 
 def main():
@@ -60,18 +66,18 @@ def main():
     (HOME / "pigment").symlink_to(ROOT)
     got = subprocess.run([WOLF, "build", "--release", "main.lu", "-o", "main.bin"], cwd=HOME, capture_output=True, text=True)
     if got.returncode != 0:
-        text = got.stdout + got.stderr
-        raise SystemExit("FAIL idle: it does not build\n" + text[max(text.find("error"), 0):][:3000])
+        raise SystemExit("FAIL idle: it does not build\n" + errors(got.stdout + got.stderr))
     bad = 0
     for bands in ("1", "4", "8"):
-        woke, threads = rest([bands])
+        woke, _, threads = rest([bands])
         good = woke == 0
         bad += not good
         print("PASS" if good else "FAIL", f"idle {bands} bands: woke {woke} times in {SECONDS} s, {threads} threads")
-    woke, _ = rest(["8", "restless"])
-    good = woke >= 30 * SECONDS
+    woke, said, _ = rest(["8", "restless"], settle=0)
+    # One may fall between the last look and the end of the program, one before the first look.
+    good = said >= 10 and woke >= said - 2
     bad += not good
-    print("PASS" if good else "FAIL", f"idle control: woke {woke} times, and must be seen to")
+    print("PASS" if good else "FAIL", f"idle control: counted {woke} wakes, and the program reported {said}")
     print("RED" if bad else "GREEN", "idle")
     return 1 if bad else 0
 
