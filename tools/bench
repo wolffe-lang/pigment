@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Build the timing program, and run it.
+
+    python3 -I tools/bench [--quick]          build a release program and run it here
+    python3 -I tools/bench --static OUT       build the static Linux x86-64 program PAX runs, into OUT; do not run it
+
+The static build needs Linux x86-64, clang, and a C library with a static archive. The result is checked to
+be a fixed-address executable with no program interpreter.
+"""
+import argparse
+import os
+import platform
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+HOME = ROOT / ".work" / "bench"
+
+
+def shape(path):
+    """(ELF type, has an interpreter) of a 64-bit little-endian ELF file."""
+    data = path.read_bytes()
+    if data[:6] != b"\x7fELF\x02\x01":
+        raise SystemExit(f"FAIL {path.name} is not a 64-bit ELF file")
+    kind = struct.unpack_from("<H", data, 16)[0]
+    start = struct.unpack_from("<Q", data, 32)[0]
+    size, count = struct.unpack_from("<HH", data, 54)
+    kinds = [struct.unpack_from("<I", data, start + i * size)[0] for i in range(count)]
+    return kind, 3 in kinds
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--quick", action="store_true")
+    p.add_argument("--static", type=Path)
+    a = p.parse_args()
+    shutil.rmtree(HOME, ignore_errors=True)
+    HOME.mkdir(parents=True)
+    shutil.copy(ROOT / "bench" / "main.lu", HOME)
+    (HOME / "pigment").symlink_to(ROOT)
+    env = dict(os.environ)
+    if a.static:
+        if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+            raise SystemExit("FAIL a static build needs Linux x86-64")
+        cc = shutil.which("cc")
+        if cc is None:
+            raise SystemExit("FAIL no C compiler to link with")
+        wrap = HOME / "static-cc"
+        wrap.mkdir()
+        (wrap / "cc").write_text(f'#!/bin/sh\nexec "{cc}" -static "$@"\n')
+        (wrap / "cc").chmod(0o755)
+        env.update(PATH=f"{wrap}:{env['PATH']}", WOLF_LD="cc")
+    got = subprocess.run([WOLF, "build", "--release", "main.lu", "-o", "bench.bin"], cwd=HOME, env=env,
+                         capture_output=True, text=True)
+    if got.returncode != 0:
+        text = got.stdout + got.stderr
+        raise SystemExit("FAIL it does not build\n" + text[max(text.find("error"), 0):][:3000])
+    if not a.static:
+        return subprocess.run([HOME / "bench.bin", *(["quick"] if a.quick else [])]).returncode
+    if shape(HOME / "bench.bin") != (2, False):
+        raise SystemExit("FAIL the program is not a fixed-address static one")
+    shutil.copy(HOME / "bench.bin", a.static)
+    print(f"PASS static {a.static.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

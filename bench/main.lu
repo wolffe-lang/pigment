@@ -1,0 +1,133 @@
+//! How long the row loops take over a 2560x1440 picture, on one thread.
+//!
+//! Each loop runs for about a second, three times, and the best is printed:
+//! some systems count time in steps of 10 ms, and a busy machine only ever
+//! makes a loop slower. It touches nothing but its own memory (about 60 MB).
+
+use pigment.rows
+
+const W: int = 2560
+
+const H: int = 1440
+
+const CLEAR: int = 0xff000000
+
+struct Pictures {
+    d: rows.Pixels,
+    s: rows.Pixels,
+    line: rows.Pixels,
+    m: rows.Coverage,
+    bytes: List[byte],
+}
+
+const KINDS: int = 12
+
+fn name(kind: int) -> str {
+    match kind {
+        0 => "fill",
+        1 => "blit",
+        2 => "blit_swapped",
+        3 => "load",
+        4 => "shift",
+        5 => "over",
+        6 => "over_copied",
+        7 => "over_faded",
+        8 => "tint",
+        9 => "stamp",
+        10 => "bits",
+        _ => "bits_over",
+    }
+}
+
+fn frame(kind: int, mut p: Pictures, turn: int) {
+    let set = CLEAR as u32
+    if kind == 4 {
+        // A screen of text moving up by one line of 16 rows.
+        for y in 0..H - 16 {
+            rows.shift(mut p.d, y * W, (y + 16) * W, W)
+        }
+        return
+    }
+    if kind >= 10 {
+        // 28,800 characters of 8 by 16.
+        for y in 0..H {
+            for x in 0..W / 8 {
+                let pattern = x * 37 + y * 11 + turn & 126
+                if kind == 10 {
+                    rows.bits(mut p.d, y * W + x * 8, 8, pattern, 0xffe0e0e0, 0xff101010)
+                } else {
+                    rows.bits_over(mut p.d, y * W + x * 8, 8, pattern, 0xffe0e0e0, set)
+                }
+            }
+        }
+        return
+    }
+    for y in 0..H {
+        let at = y * W
+        match kind {
+            0 => rows.fill(mut p.d, at, W, 0xff102030),
+            1 => rows.blit(mut p.d, at, p.s, at, W, set),
+            2 => rows.blit_swapped(mut p.d, at, p.s, at, W),
+            3 => rows.load(mut p.d, at, p.bytes, 0, W, set),
+            5 => rows.over(mut p.d, at, p.s, at, W, 0, set),
+            6 => {
+                // Memory another program can write: copied first, then blended.
+                rows.blit(mut p.line, 0, p.s, at, W, 0)
+                rows.over(mut p.d, at, p.line, 0, W, 0, set)
+            },
+            7 => rows.over_faded(mut p.d, at, p.s, at, W, 200, 0, set),
+            8 => rows.tint(mut p.d, at, W, 0x80402010, set),
+            _ => rows.stamp(mut p.d, at, p.m, at, W, 0xff336699, set),
+        }
+    }
+}
+
+// Nanoseconds a frame, over at least `least` nanoseconds.
+fn time(kind: int, mut p: Pictures, least: int) -> int {
+    let start = os_clock_ns()
+    var frames: int = 0
+    var spent: int = 0
+    while spent < least {
+        frame(kind, mut p, frames)
+        frames += 1
+        spent = os_clock_ns() - start
+    }
+    spent / frames
+}
+
+fn main() -> !int {
+    let quick = env_args().len > 0
+    let least = if quick then 100000000 else 1000000000
+    let n = W * H
+    let d = rows.pixels(n)?
+    let s = rows.pixels(n)?
+    let line = rows.pixels(W)?
+    let m = rows.coverage(n)?
+    var p = Pictures { d: d, s: s, line: line, m: m, bytes: List[byte]() }
+    var x: int = 20261225
+    for i in 0..n {
+        x = (x * 1103515245 + 12345) % 2147483648
+        let a = x / 256 % 256
+        let c = x / 65536 % (a + 1)
+        rows.put(mut p.s, i, (a * 16777216 + c * 65536 + c * 256 + c) as u32)
+        rows.put8(mut p.m, i, a)
+    }
+    for i in 0..W * 4 {
+        (mut p.bytes).push(i as byte)
+    }
+    print("pigment row loops, {W}x{H}, one thread, best of 3")
+    print("loop us_a_frame us_a_megapixel")
+    for kind in 0..KINDS {
+        var best = time(kind, mut p, least)
+        for _ in 0..2 {
+            let again = time(kind, mut p, least)
+            if again < best {
+                best = again
+            }
+        }
+        print("{name(kind)} {best / 1000} {best * 1000 / n}")
+    }
+    // The result is used, so that no loop can be left out.
+    print("DONE bench {rows.peek(p.d, n / 2)}")
+    0
+}

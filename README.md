@@ -23,6 +23,7 @@ python3 -I tools/check-source        # where unsafe code may be, and the formatt
 python3 -I tools/check-rows          # every row, on all three engines
 python3 -I tools/check-vectors       # the row loops still use vector instructions
 python3 -I tools/check-plants        # each planted fault turns its rows red
+python3 -I tools/bench               # how long each loop takes, for a look and not as a gate
 ```
 
 Python 3.11 or later; `check-vectors` also needs clang. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among them which
