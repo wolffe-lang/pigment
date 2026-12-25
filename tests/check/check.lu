@@ -6,9 +6,10 @@ pub fn next(mut state: int) -> int {
     state
 }
 
-/// 0 to n - 1, from the sequence's better high bits.
+/// 0 to n - 1, for n up to 65536. Scaled down from the whole number, so that
+/// the high bits decide: the low bits of such a sequence soon repeat.
 pub fn below(mut state: int, n: int) -> int {
-    next(mut state) / 256 % n
+    next(mut state) / 32 * n / 67108864
 }
 
 /// A pixel. Most are valid; one in four is any 32-bit number at all. Alpha 0
