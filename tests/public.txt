@@ -51,3 +51,17 @@ fn end_font
 struct Font
 const CELL_W
 const CELL_H
+struct Renderer
+error ImageError
+error FetchImageError
+struct Layer
+fn renderer
+fn end_renderer
+fn add_image
+fn solid
+fn take_image
+fn drop_image
+fn changed
+fn fetch_image
+fn layer
+fn compose

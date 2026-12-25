@@ -1,0 +1,109 @@
+//! Compositing: pictures by number, a list of layers, and the parts of the
+//! output to make again. The caller never blends on the output itself, so that
+//! another renderer can take this one's place behind the same calls.
+
+/// Pictures handed over for compositing, and the room fetching needs.
+pub struct Renderer {
+    images: List[Image],
+    last: int,
+    room: Reader,
+}
+
+// One picture, or one colour of any size.
+struct Image {
+    id: int,
+    live: bool,
+    solid: bool,
+    word: int,
+    b: Bitmap,
+}
+
+/// The renderer has no picture of this number, or no longer.
+pub error ImageError = {unknown_image}
+
+/// What fetching into a picture can meet.
+pub error FetchImageError = {unknown_image, outside, short, io}
+
+/// One picture's place in the output. Make one with `layer`, then set what is
+/// not usual, so that a field added later does no harm.
+pub struct Layer {
+    /// The picture's number.
+    pub image: int,
+    /// The part of the picture to show. For one colour, only its size counts.
+    pub part: Rect,
+    /// Where the part's corner goes in the output.
+    pub x: int,
+    pub y: int,
+    /// 0 to 255 for the whole layer.
+    pub alpha: int,
+    /// Rectangles of the picture, in its own pixels, that are to be read as
+    /// opaque. What lies under them is not drawn.
+    pub opaque: List[Rect],
+}
+
+/// A renderer with no pictures.
+pub fn renderer() -> Renderer ! {no_memory} {
+    let room = reader()?
+    Renderer { images: List[Image](), last: 0, room: room }
+}
+
+/// End the renderer and every picture it still has.
+pub fn end_renderer(take r: Renderer) {
+    end_reader(take r.room)
+}
+
+/// Hand a bitmap over. The answer is its number, which is never used again.
+pub fn add_image(mut r: Renderer, take b: Bitmap) -> int {
+    end_bitmap(take b)
+    0
+}
+
+/// A picture of one colour and any size.
+pub fn solid(mut r: Renderer, c: Color) -> int ! {no_memory} {
+    0
+}
+
+/// Take a bitmap back, to draw on it or to keep it. Its number ends. One
+/// colour has no bitmap: `unknown_image`.
+pub fn take_image(mut r: Renderer, image: int) -> Bitmap ! ImageError {
+    unknown_image
+}
+
+/// End a picture.
+pub fn drop_image(mut r: Renderer, image: int) -> () ! ImageError {}
+
+/// Say that these parts of a picture have new pixels. This renderer reads
+/// pictures where they lie and has nothing to do; another will copy them.
+pub fn changed(mut r: Renderer, image: int, damage: List[Rect]) -> () ! ImageError {}
+
+/// `fetch` into a picture, and mark the part as changed.
+pub fn fetch_image(
+    mut r: Renderer,
+    image: int,
+    s: Shared,
+    from: Layout,
+    part: Rect,
+) -> () ! FetchImageError {}
+
+/// A layer that shows `part` at x, y in full strength.
+pub fn layer(image: int, part: Rect, x: int, y: int) -> Layer {
+    Layer { image: image, part: copy part, x: x, y: y, alpha: 255, opaque: List[Rect]() }
+}
+
+/// Make the damaged parts of the output again: `back`, then every layer in
+/// order, the first one lowest. Pixels outside the damage do not change.
+/// `unknown_image` is found before a pixel is drawn. `bands` is how many tasks
+/// may share the work; so far there is one whatever is asked.
+pub fn compose(
+    mut r: Renderer,
+    mut out: Bitmap,
+    back: Color,
+    layers: List[Layer],
+    damage: List[Rect],
+    bands: int,
+) -> () ! ImageError {}
+
+// For tests: how many pixels a compose would draw, one drawn twice counting twice.
+pub(pkg) fn planned(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> int {
+    0
+}

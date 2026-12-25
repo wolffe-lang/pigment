@@ -53,3 +53,8 @@ text.cell
 text.line
 text.missing
 text.extremes
+compose.scenes
+compose.frames
+compose.numbers
+compose.skips
+compose.extremes

@@ -1,0 +1,411 @@
+//! Compositing, judged pixel by pixel. Every pixel in the damage must be what
+//! drawing the background and then each layer over it gives, worked out here
+//! one pixel at a time with no thought of what covers what.
+
+use check
+use pigment
+use reference
+
+const W: int = 24
+
+const H: int = 16
+
+const IW: int = 11
+
+const IH: int = 9
+
+struct Pic {
+    id: int,
+    // 0 colour with alpha, 1 opaque, 2 one colour
+    kind: int,
+    px: List[int],
+}
+
+fn hit(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+fn in_any(rs: List[pigment.Rect], x: int, y: int) -> bool {
+    for i in 0..rs.len {
+        if x >= rs[i].x && x < rs[i].x + rs[i].w && y >= rs[i].y && y < rs[i].y + rs[i].h then return true
+    }
+    false
+}
+
+fn picture(mut r: pigment.Renderer, kind: int, mut seed: int) -> Pic ! pigment.BitmapError {
+    var px = List[int]()
+    if kind == 2 {
+        let a: int = [255, 255, 90, 0][check.below(mut seed, 4)]
+        let c = pigment.rgba(check.below(mut seed, 256), check.below(mut seed, 256), 77, a)
+        (mut px).push(pigment.word_of(c))
+        let id = pigment.solid(mut r, c)?
+        return Pic { id: id, kind: kind, px: px }
+    }
+    var b = pigment.bitmap(IW, IH, kind)?
+    for i in 0..IW * IH {
+        let p = check.word(mut seed)
+        pigment.poke(mut b, i % IW, i / IW, p)
+        (mut px).push(if kind == 1 then reference.opaque(p) else p)
+    }
+    let id = pigment.add_image(mut r, take b)
+    Pic { id: id, kind: kind, px: px }
+}
+
+fn some(mut seed: int, room: int, least: int, spread: int) -> pigment.Rect {
+    let x = check.below(mut seed, room) - 3
+    let y = check.below(mut seed, room) - 3
+    let w = least + check.below(mut seed, spread)
+    let h = least + check.below(mut seed, spread)
+    pigment.rect(x, y, w, h)
+}
+
+// The pixel at x, y after the background and every layer.
+fn want(
+    pics: List[Pic],
+    which: List[int],
+    layers: List[pigment.Layer],
+    back: int,
+    opaque: bool,
+    x: int,
+    y: int,
+) -> int {
+    var p = if opaque then reference.opaque(back) else back
+    for i in 0..layers.len {
+        let k = which[i]
+        let sx = x - layers[i].x + layers[i].part.x
+        let sy = y - layers[i].y + layers[i].part.y
+        if !(
+            sx >= layers[i].part.x &&
+                sx < layers[i].part.x + layers[i].part.w &&
+                sy >= layers[i].part.y &&
+                sy < layers[i].part.y + layers[i].part.h
+        ) {
+            continue
+        }
+        if pics[k].kind != 2 && (sx < 0 || sx >= IW || sy < 0 || sy >= IH) {
+            continue
+        }
+        var s = if pics[k].kind == 2 then pics[k].px[0] else pics[k].px[sy * IW + sx]
+        if in_any(layers[i].opaque, sx, sy) {
+            s = reference.opaque(s)
+        }
+        p = reference.over(reference.scaled(s, layers[i].alpha), p)
+        if opaque {
+            p = reference.opaque(p)
+        }
+    }
+    p
+}
+
+fn a_layer(id: int, mut seed: int) -> pigment.Layer {
+    let part = some(mut seed, 6, 3, 14)
+    let x = check.below(mut seed, 26) - 6
+    let y = check.below(mut seed, 18) - 5
+    var l = pigment.layer(id, part, x, y)
+    let any = check.below(mut seed, 256)
+    l.alpha = [255, 255, any, 0][check.below(mut seed, 4)]
+    for _ in 0..check.below(mut seed, 3) {
+        (mut l.opaque).push(some(mut seed, 8, 1, 8))
+    }
+    l
+}
+
+// Generated scenes: pictures of every kind, layers that overlap and hang over
+// the sides, damage in pieces that overlap.
+fn scenes(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.scenes")
+    var seed: int = 20261225
+    var changed: int = 0
+    let rounds = if full then 500 else 6
+    for case in 0..rounds {
+        var r = pigment.renderer()?
+        var pics = List[Pic]()
+        for kind in 0..3 {
+            let p = picture(mut r, kind, mut seed)?
+            (mut pics).push(copy p)
+        }
+        var layers = List[pigment.Layer]()
+        var which = List[int]()
+        for _ in 0..check.below(mut seed, 6) {
+            let k = check.below(mut seed, 3)
+            let l = a_layer(pics[k].id, mut seed)
+            (mut layers).push(copy l)
+            (mut which).push(k)
+        }
+        var damage = List[pigment.Rect]()
+        for _ in 0..1 + check.below(mut seed, 4) {
+            (mut damage).push(some(mut seed, 20, 0, 16))
+        }
+        let opaque = case % 2 == 1
+        var out = pigment.bitmap(W, H, case % 2)?
+        var was = List[int]()
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut out, i % W, i / W, p)
+            (mut was).push(if opaque then reference.opaque(p) else p)
+        }
+        let back = pigment.rgba(10, 200, 90, if case % 3 == 0 then 100 else 255)
+        pigment.compose(mut r, mut out, back, layers, damage, 1)?
+        for y in 0..H {
+            for x in 0..W {
+                var p = was[y * W + x]
+                if in_any(damage, x, y) {
+                    p = want(pics, which, layers, pigment.word_of(back), opaque, x, y)
+                }
+                check.same(mut row, pigment.pixel(out, x, y), p, case, y * 100 + x)
+                if p != was[y * W + x] {
+                    changed += 1
+                }
+            }
+        }
+        pigment.end_bitmap(take out)
+        pigment.end_renderer(take r)
+    }
+    check.same(mut row, if changed > rounds * 40 then 1 else 0, 1, changed, rounds)
+    check.close(row)
+}
+
+// Windows that move about, with only the places they leave and reach made
+// again, must always look like the whole scene drawn from nothing.
+fn frames(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.frames")
+    var seed: int = 4242
+    var r = pigment.renderer()?
+    var out = pigment.bitmap(W, H, pigment.BGRX)?
+    var fresh = pigment.bitmap(W, H, pigment.BGRX)?
+    // They start out different, or two that nobody drew on would look alike.
+    for i in 0..W * H {
+        pigment.poke(mut out, i % W, i / W, i)
+        pigment.poke(mut fresh, i % W, i / W, i + 1)
+    }
+    let all = [pigment.rect(0, 0, W, H)]
+    let back = pigment.rgb(40, 44, 52)
+    var layers = List[pigment.Layer]()
+    for kind in [1, 0, 2, 1] {
+        let p = picture(mut r, kind, mut seed)?
+        var l = pigment.layer(
+            p.id,
+            pigment.rect(0, 0, IW, IH),
+            check.below(mut seed, 14),
+            check.below(mut seed, 9),
+        )
+        l.alpha = if kind == 2 then 128 else 255
+        (mut layers).push(copy l)
+    }
+    pigment.compose(mut r, mut out, back, layers, all, 1)?
+    var moved: int = 0
+    for turn in 0..(if full then 400 else 8) {
+        let i = check.below(mut seed, 4)
+        let x = check.below(mut seed, 24) - 5
+        let y = check.below(mut seed, 18) - 5
+        let old = pigment.rect(layers[i].x, layers[i].y, IW, IH)
+        layers[i].x = x
+        layers[i].y = y
+        var damage = [copy old, pigment.rect(x, y, IW, IH)]
+        // Now and then a window also comes to the front.
+        if turn % 3 == 0 {
+            let top = copy layers[i]
+            for j in i..3 {
+                layers[j] = copy layers[j + 1]
+            }
+            layers[3] = copy top
+        }
+        pigment.compose(mut r, mut out, back, layers, damage, 1)?
+        pigment.compose(mut r, mut fresh, back, layers, all, 1)?
+        for k in 0..W * H {
+            check.same(
+                mut row,
+                pigment.pixel(out, k % W, k / W),
+                pigment.pixel(fresh, k % W, k / W),
+                turn,
+                k,
+            )
+            if pigment.pixel(fresh, k % W, k / W) != pigment.word_of(back) {
+                moved += 1
+            }
+        }
+    }
+    check.same(mut row, if moved > 500 then 1 else 0, 1, moved, 0)
+    pigment.end_bitmap(take out)
+    pigment.end_bitmap(take fresh)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
+fn known(mut r: pigment.Renderer, id: int) -> int {
+    pigment.changed(mut r, id, List[pigment.Rect]()) else {
+        return 0
+    }
+    1
+}
+
+fn drawn(mut r: pigment.Renderer, mut out: pigment.Bitmap, layers: List[pigment.Layer]) -> int {
+    pigment.compose(
+        mut r,
+        mut out,
+        pigment.rgb(1, 1, 1),
+        layers,
+        [pigment.rect(0, 0, W, H)],
+        1,
+    ) else {
+        return 0
+    }
+    1
+}
+
+// Numbers: each its own, never used again, and a wrong one found in time.
+fn numbers() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.numbers")
+    var r = pigment.renderer()?
+    var out = pigment.bitmap(W, H, pigment.BGRA)?
+    var a = pigment.bitmap(3, 2, pigment.BGRA)?
+    pigment.poke(mut a, 2, 1, 1234)
+    let one = pigment.add_image(mut r, take a)
+    let b = pigment.bitmap(4, 4, pigment.BGRX)?
+    let two = pigment.add_image(mut r, take b)
+    let three = pigment.solid(mut r, pigment.rgb(9, 9, 9))?
+    check.same(mut row, if one != two && two != three && one != three then 1 else 0, 1, one, two)
+    check.same(mut row, known(mut r, one) + known(mut r, two) + known(mut r, three), 3, 0, 0)
+    check.same(mut row, known(mut r, 0) + known(mut r, -1) + known(mut r, three + 1), 0, 1, 0)
+    // It comes back with the pixels it went in with, and its number has ended.
+    let back = pigment.take_image(mut r, one)?
+    check.same(mut row, pigment.pixel(back, 2, 1), 1234, 2, 0)
+    check.same(mut row, pigment.width(back), 3, 2, 1)
+    pigment.end_bitmap(take back)
+    check.same(mut row, known(mut r, one), 0, 3, 0)
+    var again: int = 1
+    let twice = pigment.take_image(mut r, one) else {
+        again = 0
+        pigment.bitmap(0, 0, pigment.BGRA)?
+    }
+    pigment.end_bitmap(take twice)
+    check.same(mut row, again, 0, 3, 1)
+    var colour: int = 1
+    let none = pigment.take_image(mut r, three) else {
+        colour = 0
+        pigment.bitmap(0, 0, pigment.BGRA)?
+    }
+    pigment.end_bitmap(take none)
+    check.same(mut row, colour, 0, 4, 0)
+    pigment.drop_image(mut r, two)?
+    check.same(mut row, known(mut r, two), 0, 5, 0)
+    // A place is used again, a number is not.
+    let c = pigment.bitmap(1, 1, pigment.BGRX)?
+    let four = pigment.add_image(mut r, take c)
+    check.same(mut row, if four != one && four != two && four != three then 1 else 0, 1, 6, four)
+    // The good layer under the wrong one must not be drawn either.
+    let whole = pigment.rect(0, 0, W, H)
+    let good = pigment.layer(three, whole, 0, 0)
+    let wrong = pigment.layer(two, whole, 0, 0)
+    check.same(mut row, drawn(mut r, mut out, [copy good, copy wrong]), 0, 7, 0)
+    for i in 0..W * H {
+        check.same(mut row, pigment.pixel(out, i % W, i / W), 0, 7, i)
+    }
+    check.same(mut row, drawn(mut r, mut out, [copy good]), 1, 8, 0)
+    check.same(mut row, pigment.pixel(out, 5, 5), 0xff090909, 8, 1)
+    pigment.end_bitmap(take out)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
+// What cannot be seen is not drawn: the pixels to be drawn are counted.
+fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.skips")
+    var r = pigment.renderer()?
+    let a = pigment.bitmap(20, 10, pigment.BGRA)?
+    let b = pigment.bitmap(20, 10, pigment.BGRX)?
+    let clear = pigment.add_image(mut r, take a)
+    let full = pigment.add_image(mut r, take b)
+    let colour = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
+    let part = pigment.rect(0, 0, 20, 10)
+    let all = [pigment.rect(0, 0, 100, 50)]
+    let low = pigment.layer(full, part, 0, 0)
+    let see = pigment.layer(clear, part, 0, 0)
+    // Nothing but background; then a picture hides 200 of its pixels.
+    check.same(mut row, pigment.planned(r, 100, 50, List[pigment.Layer](), all), 5000, 0, 0)
+    check.same(mut row, pigment.planned(r, 100, 50, [copy low], all), 5000, 1, 0)
+    // One that can be seen through hides nothing.
+    check.same(mut row, pigment.planned(r, 100, 50, [copy see], all), 5200, 2, 0)
+    // Hidden wholly, and hidden in half.
+    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy low], all), 5000, 3, 0)
+    let half = pigment.layer(full, part, 10, 0)
+    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy half], all), 5100, 4, 0)
+    // Only its opaque rectangle hides what is under it.
+    var some = copy see
+    (mut some.opaque).push(pigment.rect(5, 5, 10, 5))
+    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5150, 5, 0)
+    // Faded, it hides nothing, whatever it says; at 0 it is not there.
+    some.alpha = 254
+    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5200, 6, 0)
+    some.alpha = 0
+    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5000, 7, 0)
+    let sheet = pigment.layer(colour, pigment.rect(0, 0, 100, 50), 0, 0)
+    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy sheet], all), 5000, 8, 0)
+    // Damage given twice is drawn once, and only damage is drawn.
+    let twice = [
+        pigment.rect(0, 0, 10, 10),
+        pigment.rect(5, 5, 10, 10),
+        pigment.rect(0, 0, 10, 10),
+        pigment.rect(95, 45, 50, 50),
+    ]
+    check.same(mut row, pigment.planned(r, 100, 50, List[pigment.Layer](), twice), 200, 9, 0)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
+// Numbers from the ends of the range.
+fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.extremes")
+    var r = pigment.renderer()?
+    var out = pigment.bitmap(W, H, pigment.BGRA)?
+    let b = pigment.bitmap(IW, IH, pigment.BGRX)?
+    let image = pigment.add_image(mut r, take b)
+    let colour = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
+    let high: int = 9223372036854775807
+    let low = -high - 1
+    var layers = List[pigment.Layer]()
+    for v in [low, low + 1, high - 1, high] {
+        for id in [image, colour] {
+            (mut layers).push(pigment.layer(id, pigment.rect(0, 0, IW, IH), v, 0))
+            (mut layers).push(pigment.layer(id, pigment.rect(0, 0, IW, IH), 0, v))
+            (mut layers).push(pigment.layer(id, pigment.rect(0, 0, high, IH), low, v))
+        }
+        (mut layers).push(pigment.layer(image, pigment.rect(v, v, IW, IH), 0, 0))
+    }
+    // One that is there, with opaque rectangles that are not.
+    var here = pigment.layer(colour, pigment.rect(0, 0, high, high), 20, 10)
+    for v in [low, high] {
+        (mut here.opaque).push(pigment.rect(v, v, high, high))
+    }
+    (mut layers).push(copy here)
+    let damage = [
+        pigment.rect(low, low, high, high),
+        pigment.rect(-9, -9, high, high),
+        pigment.rect(high, 0, high, 1),
+    ]
+    pigment.compose(mut r, mut out, pigment.rgb(7, 7, 7), layers, damage, 1)?
+    for i in 0..W * H {
+        let seen = i % W >= 20 && i / W >= 10
+        check.same(
+            mut row,
+            pigment.pixel(out, i % W, i / W),
+            if seen then 0xff010203 else 0xff070707,
+            0,
+            i,
+        )
+    }
+    pigment.end_bitmap(take out)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let one = scenes(full)?
+    let two = frames(full)?
+    let three = numbers()?
+    let four = skips()?
+    let five = extremes()?
+    print("DONE compose")
+    if one + two + three + four + five == 0 then 0 else 1
+}
