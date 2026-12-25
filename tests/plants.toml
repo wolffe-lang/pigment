@@ -588,14 +588,14 @@ red = ["round.fill", "round.outline", "compose.cut"]
 name = "let a cut corner hide what lies under it"
 file = "compose.lu"
 within = "fn plan("
-edits = [["let done = split(mut steps, common(seen, q), hides", "let done = split(mut steps, common(seen, round.at), hides"]]
+edits = [["for q in middle(round.at, radius) {", "for q in [copy round.at] {"]]
 red = ["compose.cut", "compose.cut_skips"]
 
 [[plant]]
 name = "keep the hole out of the plan"
 file = "compose.lu"
 within = "fn plan("
-edits = [["if !is_empty(layers[at].hole.at) {", "if false {"]]
+edits = [["seen = without_shape(seen, mut r.shapes, layers[at].hole)", ""]]
 red = ["compose.cut", "compose.cut_skips"]
 
 [[plant]]
@@ -626,3 +626,66 @@ file = "round.lu"
 within = "fn shapes("
 edits = [["assert(largest >= 1 && largest <= WIDEST)", ""]]
 red = ["shapes.none", "shapes.large"]
+
+[[plant]]
+name = "round a shadow down"
+file = "shadow.lu"
+within = "fn shade_of("
+edits = [["(2 * down[y] + whole)", "(2 * down[y])"]]
+red = ["shadow.exact", "shadow.places"]
+
+[[plant]]
+name = "repeat the middle of a shadow too soon"
+file = "shadow.lu"
+within = "fn longest("
+edits = [["2 * (reach(soft) + radius) + 1", "2 * reach(soft) + 1"]]
+red = ["shadow.exact"]
+
+[[plant]]
+name = "let a blur lose a number too late"
+file = "shadow.lu"
+within = "fn blurred("
+edits = [["if i >= soft {", "if i > soft {"]]
+red = ["shadow.exact", "shadow.places"]
+
+[[plant]]
+name = "show the upper half of a shadow only"
+file = "shadow.lu"
+within = "fn shade_part("
+edits = [["smaller(row, tall - 1 - row)", "smaller(row, tall / 2)"]]
+red = ["shadow.exact", "compose.shadows"]
+
+[[plant]]
+name = "take one shadow for a softer one"
+file = "shadow.lu"
+within = "fn shade_of("
+edits = [["k.shades[i].soft == soft", "k.shades[i].soft >= 0"]]
+red = ["shadow.places"]
+
+[[plant]]
+name = "draw a shadow under its own window"
+file = "shadow.lu"
+within = "pub fn shade("
+edits = [["landed_shape(a, hole)", "round(rect(0, 0, 0, 0), 0)"]]
+red = ["shadow.exact", "shadow.extremes"]
+
+[[plant]]
+name = "say that a shadow ends before it does"
+file = "shadow.lu"
+within = "fn reach("
+edits = [["3 * soft", "2 * soft"]]
+red = ["shadow.extremes", "shadow.exact", "compose.shadows"]
+
+[[plant]]
+name = "forget how strong a layer's shadow is"
+file = "compose.lu"
+within = "fn plan("
+edits = [["i, none, alpha, -1, caster", "i, none, 255, -1, caster"]]
+red = ["compose.shadows"]
+
+[[plant]]
+name = "take a shadow that is cut to a shape"
+file = "compose.lu"
+within = "pub fn compose("
+edits = [["|| is_empty(layers[i].round.at)", "|| true"]]
+red = ["shadow.round"]
