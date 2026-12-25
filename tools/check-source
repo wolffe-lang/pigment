@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Rules about the source that no test of pixels can hold.
+
+    python3 -I tools/check-source [--tree DIR]
+
+    - `unsafe`, `extern` and `import c` appear in rows/ only.
+    - In rows/: no `assume`, no pointer to `wrapping`, no pointer or address in a `pub` signature, a
+      `# Safety:` comment on every `unsafe` block, and exactly the functions tests/surface.txt lists.
+    - The modules of the package name each other in full (`use pigment.rows`): the short form does not
+      resolve when pigment is a dependency.
+    - Every file is formatted as `wolf fmt` would.
+"""
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+
+
+def code_of(line):
+    """The line without its comment and without what its strings say."""
+    return re.sub(r'"[^"]*"', '""', line).split("//")[0]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    tree = p.parse_args().tree.resolve()
+    files = [f for f in sorted(tree.rglob("*.lu")) if not {".work", ".wolf-bin"} & set(f.relative_to(tree).parts)]
+    bad = []
+    surface = []
+    for f in files:
+        name = str(f.relative_to(tree))
+        lines = f.read_text().split("\n")
+        inside = name.startswith("rows/")
+        for i, line in enumerate(lines):
+            code = code_of(line)
+            where = f"{name}:{i + 1}"
+            if not inside and re.search(r"\bunsafe\b|\bextern\b|\bimport c\b", code):
+                bad.append(f"{where} raw memory or C outside rows/")
+            if name.count("/") <= 1 and not name.startswith(("tests/", "bench/")):
+                m = re.match(r"use (\w+)", code)
+                if m and m[1] not in ("pigment", "std"):
+                    bad.append(f"{where} names a module of this package by its short name")
+            if not inside:
+                continue
+            if re.search(r"\bassume\b", code):
+                bad.append(f"{where} an assumption the compiler would believe")
+            if re.search(r"\*\s*wrapping", code):
+                bad.append(f"{where} a pointer to a wrapping number")
+            if re.search(r"\bunsafe\b", code):
+                above = i - 1
+                while above >= 0 and lines[above].strip().startswith("//"):
+                    above -= 1
+                if not any("# Safety:" in x for x in lines[above + 1:i]):
+                    bad.append(f"{where} unsafe without a safety comment")
+        if inside:
+            for m in re.finditer(r"(?ms)^pub(?:\(pkg\))? (fn|struct) (\w+)(.*?)\{", f.read_text()):
+                surface.append(f"{m[1]} {m[2]}")
+                if m[1] == "fn" and ("*" in m[3] or "u64" in m[3]):
+                    bad.append(f"{name} {m[2]} shows a pointer or an address")
+    listed = [x for x in (tree / "tests/surface.txt").read_text().split("\n") if x and x[0] != "#"]
+    for x in sorted(set(surface) ^ set(listed)):
+        bad.append(f"rows/ {x} is {'not listed' if x in surface else 'listed and missing'} (tests/surface.txt)")
+    if len(files) < 5:
+        bad.append(f"only {len(files)} source files were found")
+    got = subprocess.run([WOLF, "fmt", "--check", *files], capture_output=True, text=True)
+    if got.returncode != 0:
+        bad.append("wolf fmt would change something: " + (got.stdout + got.stderr).strip()[:400])
+    for b in bad:
+        print("FAIL", b)
+    print("RED" if bad else "GREEN", f"source: {len(files)} files, {len(surface)} names in rows/")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

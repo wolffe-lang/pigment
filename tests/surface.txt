@@ -1,0 +1,24 @@
+# Everything rows/ gives the rest of the package. Adding a line here is a decision.
+struct Pixels
+struct Coverage
+fn pixels
+fn coverage
+fn end_pixels
+fn end_coverage
+fn put
+fn peek
+fn put8
+fn peek8
+fn fill
+fn fill8
+fn blit
+fn blit_swapped
+fn blit8
+fn shift
+fn load
+fn over
+fn over_faded
+fn tint
+fn stamp
+fn bits
+fn bits_over
