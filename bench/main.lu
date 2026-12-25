@@ -2,8 +2,15 @@
 //!
 //! Each loop runs for about a second, three times, and the best is printed:
 //! some systems count time in steps of 10 ms, and a busy machine only ever
-//! makes a loop slower. It touches nothing but its own memory (about 60 MB).
+//! makes a loop slower. It uses about 75 MB of memory.
+//!
+//! The last lines time whole calls on pixels in a file, as two programs that
+//! share one would make them. For that it makes one file of 15 MB where it is
+//! started, `pigment-bench.tmp`, and removes it. Where it may not, or where a
+//! file cannot be mapped, it says so and leaves those lines out. A device's
+//! memory can be far slower to write than a file's, so this says nothing of one.
 
+use pigment
 use pigment.rows
 
 const W: int = 2560
@@ -11,6 +18,8 @@ const W: int = 2560
 const H: int = 1440
 
 const CLEAR: int = 0xff000000
+
+const POOL: str = "pigment-bench.tmp"
 
 struct Pictures {
     d: rows.Pixels,
@@ -96,6 +105,90 @@ fn time(kind: int, mut p: Pictures, least: int) -> int {
     spent / frames
 }
 
+const CALLS: int = 6
+
+fn call_name(kind: int) -> str {
+    match kind {
+        0 => "store",
+        1 => "store_swapped",
+        2 => "store_window",
+        3 => "fetch",
+        4 => "fetch_window",
+        _ => "fetch_strip",
+    }
+}
+
+// The part a call is for: the screen, a window of 800x600, or a strip 64 wide.
+fn part_of(kind: int) -> pigment.Rect {
+    match kind {
+        2 => pigment.rect(300, 200, 800, 600),
+        4 => pigment.rect(300, 200, 800, 600),
+        5 => pigment.rect(300, 200, 64, 600),
+        _ => pigment.rect(0, 0, W, H),
+    }
+}
+
+// Nanoseconds a call, over at least `least` nanoseconds.
+fn time_call(
+    kind: int,
+    mut b: pigment.Bitmap,
+    mut r: pigment.Reader,
+    mut to: pigment.Shared,
+    from: pigment.Shared,
+    least: int,
+) -> int ! {outside, short, io} {
+    let l = pigment.Layout { at: 0, stride: W * 4, w: W, h: H }
+    let part = part_of(kind)
+    let order = if kind == 1 then pigment.RGBX else pigment.BGRX
+    let start = os_clock_ns()
+    var calls: int = 0
+    var spent: int = 0
+    while spent < least {
+        if kind < 3 {
+            pigment.store(mut to, l, order, b, part)?
+        } else {
+            pigment.fetch(mut b, mut r, from, l, part)?
+        }
+        calls += 1
+        spent = os_clock_ns() - start
+    }
+    spent / calls
+}
+
+fn make_pool() -> () ! {denied, exists, invalid, io, not_found} {
+    fs_write_bytes(POOL, List[byte]())?
+    let f = fs_open_mode(POOL, 3)?
+    fs_truncate(f, W * H * 4)?
+    fs_close(f)?
+}
+
+fn calls(least: int) -> !int {
+    make_pool()?
+    var to = pigment.map_pool(POOL, W * H * 4)?
+    let from = pigment.open_shared(POOL, W * H * 4)?
+    var b = pigment.bitmap(W, H, pigment.BGRX)?
+    var r = pigment.reader()?
+    pigment.fill(mut b, pigment.area(b), pigment.rect(0, 0, W, H), pigment.rgb(1, 2, 3))
+    // `store` comes first, so that `fetch` reads pixels and not an empty file.
+    for kind in 0..CALLS {
+        var best = time_call(kind, mut b, mut r, mut to, from, least)?
+        for _ in 0..2 {
+            let again = time_call(kind, mut b, mut r, mut to, from, least)?
+            if again < best {
+                best = again
+            }
+        }
+        let part = part_of(kind)
+        print("{call_name(kind)} {best / 1000} {best * 1000 / (part.w * part.h)}")
+    }
+    let seen = pigment.pixel(b, 310, 210)
+    pigment.end_shared(take to)
+    pigment.end_shared(take from)
+    pigment.end_reader(take r)
+    pigment.end_bitmap(take b)
+    seen
+}
+
 fn main() -> !int {
     let quick = env_args().len > 0
     let least = if quick then 100000000 else 1000000000
@@ -128,7 +221,12 @@ fn main() -> !int {
         }
         print("{name(kind)} {best / 1000} {best * 1000 / n}")
     }
-    // The result is used, so that no loop can be left out.
-    print("DONE bench {rows.peek(p.d, n / 2)}")
+    let seen = calls(least) else |e| {
+        print("NOTE the calls on a file were not timed: {e}")
+        0
+    }
+    fs_remove(POOL) else |_| {}
+    // The results are used, so that no loop can be left out.
+    print("DONE bench {rows.peek(p.d, n / 2)} {seen}")
     0
 }
