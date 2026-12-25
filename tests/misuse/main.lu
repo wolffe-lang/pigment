@@ -38,6 +38,14 @@ fn main() -> !int {
             let c = pigment.rgba(0, 0, 0, -1)
             print("{pigment.word_of(c)}")
         },
+        "shapes.none" => {
+            let k = pigment.shapes(0)?
+            pigment.end_shapes(take k)
+        },
+        "shapes.large" => {
+            let k = pigment.shapes(129)?
+            pigment.end_shapes(take k)
+        },
         "over.alpha" => pigment.over(mut b, a, 0, 0, s, r, 256),
         "over.alpha_unseen" => pigment.over(mut b, a, 90, 0, s, r, -1),
         _ => {},

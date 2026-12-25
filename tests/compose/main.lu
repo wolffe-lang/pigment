@@ -217,6 +217,10 @@ fn frames(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
             check.below(mut seed, 9),
         )
         l.alpha = if kind == 2 then 128 else 255
+        // Two of the four have round corners.
+        if layers.len < 2 {
+            l.round = pigment.round(pigment.rect(l.x, l.y, IW, IH), 4)
+        }
         (mut layers).push(copy l)
     }
     pigment.compose(mut r, mut out, back, layers, all, 1)?
@@ -228,6 +232,9 @@ fn frames(full: bool) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
         let old = pigment.rect(layers[i].x, layers[i].y, IW, IH)
         layers[i].x = x
         layers[i].y = y
+        if layers[i].round.radius > 0 {
+            layers[i].round = pigment.round(pigment.rect(x, y, IW, IH), 4)
+        }
         var damage = [copy old, pigment.rect(x, y, IW, IH)]
         // Now and then a window also comes to the front.
         if turn % 3 == 0 {
