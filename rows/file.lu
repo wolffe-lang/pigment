@@ -2,9 +2,16 @@
 //! is read by position and never mapped: if the other program shortens it, a
 //! read ends early, where touching a lost page of a mapping ends the program.
 
-import c "stdio.h"
+extern "c" fn fopen(path: *u8, mode: *u8) -> *u8
+
+extern "c" fn fileno(stream: *u8) -> i32
+
+extern "c" fn fclose(stream: *u8) -> i32
 
 extern "c" fn pread(fd: i32, buf: *u8, n: u64, at: i64) -> i64
+
+/// `short`: the file ended first. `io`: the system could not read it.
+pub(pkg) error ReadError = {short, io}
 
 /// A file open for reading.
 pub(pkg) struct File {
@@ -12,24 +19,74 @@ pub(pkg) struct File {
     fd: int,
 }
 
+// The most one call asks the system for, in bytes: some systems let nobody
+// else in for the length of a read.
+const PIECE: int = 262144
+
 /// Open a file by name. It stays readable when the name is gone.
 pub(pkg) fn open_file(path: str) -> File ! {no_file} {
-    if path.len >= 0 then return File { stream: 0, fd: -1 }
-    no_file
+    let n = path.len
+    for i in 0..n {
+        if path.bytes()[i] as int == 0 then return no_file
+    }
+    let name = zeroed(n + 1)
+    let mode = zeroed(4)
+    if name == 0 || mode == 0 {
+        free(name)
+        free(mode)
+        return no_file
+    }
+    // # Safety: both blocks are zeroed and longer than what is stored, so both
+    // strings end in a zero. They are given back below, once each (3).
+    let file = unsafe {
+        let p = name as *u8
+        for i in 0..n {
+            p[i] = path.bytes()[i] as int as u8
+        }
+        // "rbe": read, bytes, and closed in a program this one starts.
+        let m = mode as *u8
+        m[0] = 114
+        m[1] = 98
+        m[2] = 101
+        let stream = fopen(p, m)
+        if stream.is_null() {
+            File { stream: 0, fd: -1 }
+        } else {
+            File { stream: stream as u64, fd: fileno(stream) as int }
+        }
+    }
+    free(name)
+    free(mode)
+    if file.stream == 0 then return no_file
+    file
 }
 
 /// Close it.
-pub(pkg) fn end_file(take f: File) {}
+pub(pkg) fn end_file(take f: File) {
+    // # Safety: `take` ends the caller's use; the stream came from fopen (3).
+    unsafe {
+        let _ = fclose(f.stream as *u8)
+    }
+}
 
 /// Read n pixels from byte `from` of the file. `short`: the file ended first.
 /// Then the pixels before its end are stored, those after it are as they were,
 /// and one the end cuts through may be a mixture.
 #[allow(w1002)]
-pub(pkg) fn read(mut d: Pixels, at: int, f: File, from: int, n: int) -> () ! {short, io} {
-    if n < 0 then return short
-    if at < 0 {
-        // # Safety: a stub that is never reached.
-        let got = unsafe { pread(f.fd as i32, d.base as *u8, 0, from as i64) }
+pub(pkg) fn read(mut d: Pixels, at: int, f: File, from: int, n: int) -> () ! ReadError {
+    let da = pixels_at(d, at, n)
+    assert(from >= 0)
+    let all = n * 4
+    var done: int = 0
+    while done < all {
+        let size = if all - done < PIECE then all - done else PIECE
+        // # Safety: pixels_at checked the range (1), and done + size stays in it.
+        // Only the count the system gives back is used, never the bytes (4).
+        let got = unsafe {
+            pread(f.fd as i32, (da + done as u64) as *u8, size as u64, (from + done) as i64) as int
+        }
         if got < 0 then return io
+        if got == 0 then return short
+        done += got
     }
 }

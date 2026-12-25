@@ -22,3 +22,7 @@ fn tint
 fn stamp
 fn bits
 fn bits_over
+struct File
+fn open_file
+fn end_file
+fn read

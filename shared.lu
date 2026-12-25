@@ -3,6 +3,9 @@
 
 use pigment.rows
 
+// Pixels a reader has room for: 256 KiB.
+const ROOM: int = 65536
+
 /// A file of pictures shared with another program.
 pub struct Shared {
     file: rows.File,
@@ -42,13 +45,20 @@ pub fn end_shared(take s: Shared) {
 
 /// Make the room fetching needs.
 pub fn reader() -> Reader ! {no_memory} {
-    let room = rows.pixels(65536)?
+    let room = rows.pixels(ROOM)?
     Reader { room: room }
 }
 
 /// Give the room back.
 pub fn end_reader(take r: Reader) {
     rows.end_pixels(take r.room)
+}
+
+// Whether the picture lies inside the bytes the file was promised to hold.
+fn lies_in(l: Layout, bytes: int) -> bool {
+    if l.at < 0 || l.at % 4 != 0 || l.stride < 0 || l.stride % 4 != 0 then return false
+    if l.w < 0 || l.h < 0 || l.w > l.stride / 4 || l.at > bytes then return false
+    l.stride == 0 || l.h <= (bytes - l.at) / l.stride
 }
 
 /// Copy `part` of a shared picture to the same place in a bitmap. Pixels
@@ -61,6 +71,32 @@ pub fn fetch(
     from: Layout,
     part: Rect,
 ) -> () ! FetchError {
-    if part.w == -7 then return outside
-    rows.read(mut dst.px, 0, s.file, 0, 0)?
+    if !lies_in(from, s.bytes) then return outside
+    let p = meet(meet(part, rect(0, 0, from.w, from.h)), rect(0, 0, dst.w, dst.h))
+    if is_empty(p) then return
+    let first = from.at + p.y * from.stride + p.x * 4
+    let step = from.stride / 4
+    if p.w == step && p.w == dst.w {
+        // Both pictures are the same width with nothing between their rows.
+        rows.read(mut dst.px, p.y * dst.w, s.file, first, p.w * p.h)?
+        return
+    }
+    if p.w * 8 < step {
+        // A narrow part: a read a row, or most of what was read would be wasted.
+        for i in 0..p.h {
+            rows.read(mut dst.px, (p.y + i) * dst.w + p.x, s.file, first + i * from.stride, p.w)?
+        }
+        return
+    }
+    // As many rows at a time as there is room for, then only the wanted columns.
+    let most = (ROOM - p.w) / step + 1
+    var done: int = 0
+    while done < p.h {
+        let n = if p.h - done < most then p.h - done else most
+        rows.read(mut r.room, 0, s.file, first + done * from.stride, (n - 1) * step + p.w)?
+        for i in 0..n {
+            rows.blit(mut dst.px, (p.y + done + i) * dst.w + p.x, r.room, i * step, p.w, 0)
+        }
+        done += n
+    }
 }
