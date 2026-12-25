@@ -320,8 +320,8 @@ pub(pkg) fn glyph(
     }
 }
 
-/// The same, with `ink` over the destination where a bit is set and nothing
-/// where it is not.
+/// The same, with `ink` over the destination where a bit is set. Where it is
+/// not, nothing changes but what `set_d` sets.
 #[allow(w1002)]
 pub(pkg) fn glyph_over(
     mut d: Pixels,
@@ -344,10 +344,11 @@ pub(pkg) fn glyph_over(
         for y in 0..h {
             let row = font[y] as int
             for x in 0..n {
-                if row >> 7 - left - x & 1 == 1 {
-                    let i = y * step + x
-                    dst[i] = blended(p, dst[i] as wrapping[u32]) as u32 | set_d
-                }
+                // Where the bit is clear the source is clear, and that changes
+                // nothing: a branch here made this loop several times slower.
+                let on = (row >> 7 - left - x & 1) as wrapping[u32]
+                let i = y * step + x
+                dst[i] = blended(p & 0 - on, dst[i] as wrapping[u32]) as u32 | set_d
             }
         }
     }
