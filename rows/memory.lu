@@ -24,10 +24,11 @@ pub(pkg) struct Coverage {
     len: int,
 }
 
-// A zeroed block, never of zero bytes, so that null can only mean failure.
+// A zeroed block of exactly this size, so that a memory checker sees the first
+// byte past it. One of zero bytes is given one, so that null means failure.
 fn zeroed(bytes: int) -> u64 {
     // # Safety: calloc gives null or a zeroed block of at least this size (5).
-    unsafe { c.calloc((bytes + 16) as uint, 1) as u64 }
+    unsafe { c.calloc((if bytes == 0 then 1 else bytes) as uint, 1) as u64 }
 }
 
 fn free(base: u64) {

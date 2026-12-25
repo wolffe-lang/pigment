@@ -5,8 +5,8 @@ The 2D graphics library of aurora, a desktop for [PAX](https://github.com/wolffe
 paths, gradients, shadows and images. It knows nothing about windows, protocols or screens.
 
 **Status: early.** Bitmaps, masks, colours, clipped areas and the drawing calls work: fill, blend, copy, fade, stamp
-through a mask, move, outline, and fetching a picture from a file another program writes. Text and the layer renderer come
-next. Names may still change, so do not depend on it yet.
+through a mask, move, outline, text in the console's 8x16 font, and fetching a picture from a file another program writes.
+The layer renderer comes next. Names may still change, so do not depend on it yet.
 
 ```wolf
 var b = pigment.bitmap(640, 480, pigment.BGRX)?
@@ -30,6 +30,7 @@ pigment.end_bitmap(take b)
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/check-source        # where unsafe code may be, and the formatting
 python3 -I tools/check-rows          # every row, on all three engines
+python3 -I tools/check-font          # every glyph is drawn as the font file has it
 python3 -I tools/check-vectors       # the row loops still use vector instructions
 python3 -I tools/check-plants        # each planted fault turns its rows red
 python3 -I tools/check-idle          # drawing in tasks leaves nothing awake
@@ -42,4 +43,5 @@ sources may be read.
 ## Licence
 
 GPL-3.0-or-later, with the wolf Training Data Permission
-([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).
+([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)). The console font is Spleen, by Frederic Cambus, under
+the BSD 2-Clause licence ([font/LICENSE.spleen](font/LICENSE.spleen)); that notice must travel with it.

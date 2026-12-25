@@ -34,8 +34,8 @@ fn name(kind: int) -> str {
         7 => "over_faded",
         8 => "tint",
         9 => "stamp",
-        10 => "bits",
-        _ => "bits_over",
+        10 => "glyph",
+        _ => "glyph_over",
     }
 }
 
@@ -49,14 +49,15 @@ fn frame(kind: int, mut p: Pictures, turn: int) {
         return
     }
     if kind >= 10 {
-        // 28,800 characters of 8 by 16.
-        for y in 0..H {
+        // 28,800 characters of 8 by 16; any bytes will do for a font.
+        for y in 0..H / 16 {
             for x in 0..W / 8 {
-                let pattern = x * 37 + y * 11 + turn & 126
+                let at = y * 16 * W + x * 8
+                let from = (x * 7 + y + turn & 255) * 16
                 if kind == 10 {
-                    rows.bits(mut p.d, y * W + x * 8, 8, pattern, 0xffe0e0e0, 0xff101010)
+                    rows.glyph(mut p.d, at, W, p.m, from, 0, 8, 16, 0xffe0e0e0, 0xff101010)
                 } else {
-                    rows.bits_over(mut p.d, y * W + x * 8, 8, pattern, 0xffe0e0e0, set)
+                    rows.glyph_over(mut p.d, at, W, p.m, from, 0, 8, 16, 0xffe0e0e0, set)
                 }
             }
         }

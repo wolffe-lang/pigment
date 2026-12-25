@@ -82,9 +82,9 @@ red = ["rows.over_faded", "rows.over_faded.opaque"]
 [[plant]]
 name = "draw a glyph's row mirrored"
 file = "rows/rows.lu"
-within = "fn bits("
-edits = [["n - 1 - i", "i"]]
-red = ["rows.bits"]
+within = "fn glyph("
+edits = [["7 - left - x", "left + x"]]
+red = ["rows.glyph"]
 
 [[plant]]
 name = "load bytes in the other order"
@@ -261,3 +261,40 @@ file = "rows/file.lu"
 within = "fn read("
 edits = [["if all - done < PIECE then all - done else PIECE", "all - done"]]
 red = ["pieces.cap"]
+
+[[plant]]
+name = "start a clipped glyph from its first column"
+file = "rows/rows.lu"
+within = "fn glyph_over("
+edits = [["7 - left - x", "7 - x"]]
+red = ["rows.glyph_over", "text.line"]
+
+[[plant]]
+name = "start a clipped glyph from its top row"
+file = "text.lu"
+within = "fn cell("
+edits = [["* CELL_H + c.y", "* CELL_H"]]
+red = ["text.cell"]
+
+[[plant]]
+name = "forget how much of the paper shows through the ink"
+file = "text.lu"
+within = "fn cell("
+edits = [["laid(ink, paper)", "ink.word"]]
+red = ["text.cell"]
+
+[[plant]]
+name = "draw the last glyph of a run for what follows the run"
+file = "text.lu"
+within = "fn glyph_of("
+edits = [["cp - f.first[low] >= end - f.place[low]", "false"]]
+engine = "checked"
+red = ["text.missing"]
+
+[[plant]]
+name = "unpack the halves of a byte in the wrong order"
+file = "text.lu"
+within = "fn console_font("
+edits = [["glyphs.bytes()[i * 2 + 1]", "glyphs.bytes()[i * 2 ]"], ["nibble(glyphs.bytes()[i * 2])", "nibble(glyphs.bytes()[i * 2 + 1])"]]
+gate = "font"
+red = ["font native", "font lupin"]

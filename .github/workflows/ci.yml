@@ -30,6 +30,10 @@ jobs:
         run: python3 -I tools/check-source
       - name: rows
         run: python3 -I tools/check-rows
+      - name: font
+        run: |
+          python3 -I tools/make-font --check
+          python3 -I tools/check-font
       - name: vectors
         run: python3 -I tools/check-vectors --show
       - name: plants
