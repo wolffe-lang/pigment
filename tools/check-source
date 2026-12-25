@@ -8,7 +8,8 @@
       `# Safety:` comment on every `unsafe` block, and exactly the functions tests/surface.txt lists.
     - Outside rows/ and the tests: exactly the public names tests/public.txt lists, each with a `///` comment.
     - While tasks run, the function that started them only starts more. It writes nothing until the scope
-      ends, since a task may be reading it and no released compiler refuses that.
+      ends, since a task may be reading it and no released compiler refuses that. Nor does such a function
+      open a region: one that closes before the scope takes away what the tasks still read.
     - The modules of the package name each other in full (`use pigment.rows`): the short form does not
       resolve when pigment is a dependency.
     - Every file is formatted as `wolf fmt` would.
@@ -52,6 +53,18 @@ def writes_beside_tasks(text):
     return found
 
 
+def regions_beside_tasks(text):
+    """Functions that hold both a task scope and a region of their own."""
+    text = "\n".join(code_of(x) for x in text.split("\n"))
+    found = []
+    for m in re.finditer(r"(?m)^(?:pub(?:\(pkg\))? )?fn (\w+)", text):
+        end = text.find("\n}", m.end())
+        body = text[m.end():end if end >= 0 else len(text)]
+        if re.search(r"\bscope\s+\w+\s*\{", body) and re.search(r"\bregion\b|\bin\s+\w+\s*\{(?=\s*\n)", re.sub(r"\bfor\b[^\n]*", "", body)):
+            found.append(m[1])
+    return found
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--tree", type=Path, default=ROOT)
@@ -88,6 +101,7 @@ def main():
         library = inside or name.count("/") == 0
         if library:
             bad += [f"{name} writes while tasks run: {x}" for x in writes_beside_tasks(f.read_text())]
+            bad += [f"{name} {x} has a region beside its tasks" for x in regions_beside_tasks(f.read_text())]
         if name.count("/") == 0:
             for i, line in enumerate(lines):
                 m = re.match(r"pub (fn|struct|const|error) (\w+)", line)

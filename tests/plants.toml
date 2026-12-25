@@ -298,3 +298,11 @@ within = "fn console_font("
 edits = [["glyphs.bytes()[i * 2 + 1]", "glyphs.bytes()[i * 2 ]"], ["nibble(glyphs.bytes()[i * 2])", "nibble(glyphs.bytes()[i * 2 + 1])"]]
 gate = "font"
 red = ["font native", "font lupin"]
+
+[[plant]]
+name = "let tasks read a list whose region closes first"
+file = "shared.lu"
+within = "fn end_shared("
+edits = [["rows.end_file(take s.file)", "scope t {\nregion short {\nlet xs = [1]\nt.spawn(fn() {\nprint(\"{xs.len}\")\n})\n}\n}\nrows.end_file(take s.file)"]]
+gate = "source"
+red = ["has a region beside its tasks"]
