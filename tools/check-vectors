@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 
@@ -60,7 +63,7 @@ def widths(tree, name, call):
     got = subprocess.run([WOLF, "build", "--release", "--emit=llvm-ir", "main.lu", "-o", "main.ll"],
                          cwd=home, capture_output=True, text=True)
     if got.returncode != 0:
-        raise SystemExit(f"FAIL {name}: it does not build\n{got.stderr[-2000:]}")
+        raise SystemExit(f"FAIL {name}: it does not build\n{errors(got.stderr)}")
     # The code is the same on every host; only its target and section names are not.
     code = (home / "main.ll").read_text()
     code = re.sub(r"(?m)^target (datalayout|triple).*$", "", code)

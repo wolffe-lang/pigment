@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every glyph is drawn as the font file has it.
 
-    python3 -I tools/check-font [--tree DIR]
+    python3 -I tools/check-font [--tree DIR] [--engine native|lupin]
 
 This reads the font file line by line, for itself: it shares nothing with tools/make-font, which wrote the
 font into the library. The library draws each glyph, natively and under lupin, and a few code points the
@@ -12,6 +12,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
@@ -37,7 +40,10 @@ def font():
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--tree", type=Path, default=ROOT)
-    tree = p.parse_args().tree.resolve()
+    p.add_argument("--engine", action="append", choices=("native", "lupin"))
+    a = p.parse_args()
+    tree = a.tree.resolve()
+    engines = a.engine or ["native", "lupin"]
     glyphs = font()
     lacks = [c for c in LACKS if c not in glyphs]
     if len(glyphs) != 978 or len(lacks) < 8:
@@ -47,13 +53,16 @@ def main():
     HOME.mkdir(parents=True)
     shutil.copy(ROOT / "tests" / "glyphs" / "main.lu", HOME)
     (HOME / "pigment").symlink_to(tree)
-    got = subprocess.run([(BIN / "wolf").resolve(), "build", "--release", "main.lu", "-o", "main.bin"], cwd=HOME,
-                         capture_output=True, text=True)
-    if got.returncode != 0:
-        raise SystemExit("FAIL font: it does not build\n" + (got.stdout + got.stderr)[-2000:])
+    if "native" in engines:
+        got = subprocess.run([(BIN / "wolf").resolve(), "build", "--release", "main.lu", "-o", "main.bin"], cwd=HOME,
+                             capture_output=True, text=True)
+        if got.returncode != 0:
+            raise SystemExit("FAIL font: it does not build\n" + errors(got.stdout + got.stderr))
     runs = [f"{c}+1" for c in want]
     bad = 0
     for name, command in (("native", ["./main.bin"]), ("lupin", [(BIN / "lupin").resolve(), "run", "main.lu"])):
+        if name not in engines:
+            continue
         got = subprocess.run([*command, *runs], cwd=HOME, capture_output=True, text=True, timeout=300)
         lines = got.stdout.splitlines()
         drawn = {int(x.split()[0]): [int(v) for v in x.split()[1:]] for x in lines[:-1] if x[:1].isdigit()}

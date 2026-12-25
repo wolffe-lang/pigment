@@ -25,6 +25,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
@@ -75,9 +78,7 @@ def stage(tree, work, family):
 def build(home):
     got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
     if got.returncode != 0:
-        text = got.stdout + got.stderr
-        at = min([i for i in (text.find("error["), text.find("wolf build: cannot")) if i >= 0], default=0)
-        print(text[at:][:4000])
+        print(errors(got.stdout + got.stderr))
         raise SystemExit(f"FAIL {home.name}: it does not build")
 
 

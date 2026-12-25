@@ -16,6 +16,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 HOME = ROOT / ".work" / "bench"
@@ -57,8 +60,7 @@ def main():
     got = subprocess.run([WOLF, "build", "--release", "main.lu", "-o", "bench.bin"], cwd=HOME, env=env,
                          capture_output=True, text=True)
     if got.returncode != 0:
-        text = got.stdout + got.stderr
-        raise SystemExit("FAIL it does not build\n" + text[max(text.find("error"), 0):][:3000])
+        raise SystemExit("FAIL it does not build\n" + errors(got.stdout + got.stderr))
     if not a.static:
         return subprocess.run([HOME / "bench.bin", *(["quick"] if a.quick else [])]).returncode
     if shape(HOME / "bench.bin") != (2, False):
