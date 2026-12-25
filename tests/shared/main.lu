@@ -1,0 +1,423 @@
+//! Fetching pixels from a file that another program could be writing.
+
+use check
+use pigment
+use reference
+
+const W: int = 37
+
+const H: int = 23
+
+const PATH: str = "pool"
+
+// The file's pixel at a byte position: every position gives its own value.
+fn at_byte(p: int) -> int {
+    p / 4 * 2654435 % 4294967296
+}
+
+fn write(bytes: int) -> () ! {denied, invalid, io, not_found} {
+    var out = List[byte]()
+    for i in 0..(bytes + 3) / 4 {
+        for c in 0..4 {
+            (mut out).push(reference.channel(at_byte(i * 4), c) as byte)
+        }
+    }
+    fs_write_bytes(PATH, out)?
+    if out.len != bytes {
+        cut(bytes)?
+    }
+}
+
+fn cut(bytes: int) -> () ! {denied, invalid, io, not_found} {
+    let f = fs_open_mode(PATH, 3) else |e| match e {
+        exists => { return io },
+        denied => { return denied },
+        invalid => { return invalid },
+        io => { return io },
+        not_found => { return not_found },
+    }
+    fs_truncate(f, bytes)?
+    fs_close(f)?
+}
+
+// 0 fetched, 1 outside, 2 short, 3 io
+fn got(
+    mut b: pigment.Bitmap,
+    mut r: pigment.Reader,
+    s: pigment.Shared,
+    from: pigment.Layout,
+    part: pigment.Rect,
+) -> int {
+    pigment.fetch(mut b, mut r, s, from, part) else |e| match e {
+        outside => { return 1 },
+        short => { return 2 },
+        io => { return 3 },
+    }
+    0
+}
+
+fn was(x: int, y: int) -> int {
+    0x01000000 + y * 1000 + x
+}
+
+fn dirty(mut b: pigment.Bitmap) {
+    for y in 0..H {
+        for x in 0..W {
+            pigment.poke(mut b, x, y, was(x, y))
+        }
+    }
+}
+
+fn whole(x: int, y: int) -> pigment.Rect {
+    pigment.rect(0, 0, x, y)
+}
+
+fn covers(p: pigment.Rect, x: int, y: int) -> bool {
+    x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h
+}
+
+// Generated layouts and parts, narrow and wide, reaching past every side.
+fn parts(mut r: pigment.Reader, full: bool) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("shared.parts")
+    var seed: int = 20261225
+    write(60000)?
+    let s = pigment.open_shared(PATH, 60000)?
+    // The server takes the name away once the client has the file open.
+    fs_remove(PATH)?
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    var changed: int = 0
+    for case in 0..(if full then 600 else 40) {
+        let tight = case % 3 == 0
+        let w = if tight then W else 1 + check.below(mut seed, 60)
+        let h = 1 + check.below(mut seed, 40)
+        let from = pigment.Layout {
+            at: check.below(mut seed, 40) * 4,
+            stride: if tight then w * 4 else (w + check.below(mut seed, 400)) * 4,
+            w: w,
+            h: h,
+        }
+        let part = pigment.rect(
+            check.below(mut seed, 30) - 5,
+            check.below(mut seed, 20) - 5,
+            check.below(mut seed, 60),
+            check.below(mut seed, 40),
+        )
+        let wide = if case % 6 == 0 then whole(W, H) else part
+        dirty(mut b)
+        let fits = from.at + from.stride * h <= 60000
+        check.same(mut row, got(mut b, mut r, s, from, wide), if fits then 0 else 1, case, -1)
+        for y in 0..H {
+            for x in 0..W {
+                let read = fits && covers(wide, x, y) && x < w && y < h
+                let want = if read then at_byte(from.at + y * from.stride + x * 4) else was(x, y)
+                check.same(mut row, pigment.pixel(b, x, y), want, case, y * 100 + x)
+                if read {
+                    changed += 1
+                }
+            }
+        }
+    }
+    check.same(mut row, if changed > 2000 then 1 else 0, 1, changed, 0)
+    pigment.end_bitmap(take b)
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
+// A picture taller than one read may be.
+fn tall(mut r: pigment.Reader) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("shared.tall")
+    let h = 700
+    let bytes = 800 * h
+    write(bytes)?
+    let s = pigment.open_shared(PATH, bytes)?
+    let from = pigment.Layout { at: 0, stride: 800, w: 200, h: h }
+    var b = pigment.bitmap(200, h, pigment.BGRX)?
+    // Whole rows in one piece, then a wide part, then a sliver.
+    for part in [whole(200, h), pigment.rect(3, 5, 190, h - 9), pigment.rect(77, 1, 2, h - 2)] {
+        for i in 0..200 * h {
+            pigment.poke(mut b, i % 200, i / 200, 5)
+        }
+        check.same(mut row, got(mut b, mut r, s, from, part), 0, 0, 0)
+        for y in 0..h {
+            for x in 0..200 {
+                let want = if covers(part, x, y) then at_byte(y * 800 + x * 4) else 5
+                check.same(mut row, pigment.pixel(b, x, y), reference.opaque(want), x, y)
+            }
+        }
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
+// The file ends early: before the picture, at every kind of place inside it,
+// and just after the last byte that is needed.
+fn short(mut r: pigment.Reader) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("shared.short")
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    for tight in [true, false] {
+        let stride: int = if tight then W * 4 else 200
+        let from = pigment.Layout { at: 64, stride: stride, w: W, h: H }
+        let promised = 64 + stride * H
+        for part in [whole(W, H), pigment.rect(2, 3, 30, 15), pigment.rect(9, 4, 1, 10)] {
+            let need = 64 + (part.y + part.h - 1) * stride + (part.x + part.w) * 4
+            for end in [
+                0,
+                63,
+                64,
+                65,
+                64 + stride * 4 + 41,
+                need - 5,
+                need - 4,
+                need - 1,
+                need,
+                need + 1,
+                promised,
+            ] {
+                if end > promised {
+                    continue
+                }
+                write(promised)?
+                let s = pigment.open_shared(PATH, promised)?
+                cut(end)?
+                dirty(mut b)
+                check.same(
+                    mut row,
+                    got(mut b, mut r, s, from, part),
+                    if end < need then 2 else 0,
+                    end,
+                    need,
+                )
+                for y in 0..H {
+                    for x in 0..W {
+                        let p = 64 + y * stride + x * 4
+                        let v = pigment.pixel(b, x, y)
+                        if !covers(part, x, y) || p >= end {
+                            check.same(mut row, v, was(x, y), end, y * 100 + x)
+                        } else if end >= need {
+                            check.same(mut row, v, at_byte(p), end, y * 100 + x)
+                        } else if p + 4 <= end && v != was(x, y) {
+                            check.same(mut row, v, at_byte(p), end, y * 100 + x)
+                        }
+                    }
+                }
+                pigment.end_shared(take s)
+            }
+        }
+    }
+    pigment.end_bitmap(take b)
+    check.close(row)
+}
+
+// Shortened after one part was fetched and before the next: the next is
+// short, and the first keeps what it got. Then the file grows back.
+fn between(mut r: pigment.Reader) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("shared.shortened_between")
+    let from = pigment.Layout { at: 0, stride: W * 4, w: W, h: H }
+    let bytes = W * H * 4
+    write(bytes)?
+    let s = pigment.open_shared(PATH, bytes)?
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    dirty(mut b)
+    check.same(mut row, got(mut b, mut r, s, from, pigment.rect(0, 0, W, 10)), 0, 0, 0)
+    cut(W * 4 * 12)?
+    check.same(mut row, got(mut b, mut r, s, from, pigment.rect(0, 12, W, 5)), 2, 1, 0)
+    for y in 0..H {
+        for x in 0..W {
+            let want = if y < 10 then at_byte((y * W + x) * 4) else was(x, y)
+            check.same(mut row, pigment.pixel(b, x, y), want, x, y)
+        }
+    }
+    cut(bytes)?
+    check.same(mut row, got(mut b, mut r, s, from, pigment.rect(0, 12, W, 1)), 0, 2, 0)
+    // What the system fills a grown file with.
+    check.same(mut row, pigment.pixel(b, 3, 12), 0, 3, 0)
+    pigment.end_bitmap(take b)
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
+fn churn(bytes: int, turns: int) -> () ! {denied, invalid, io, not_found, exists} {
+    let f = fs_open_mode(PATH, 3)?
+    for i in 0..turns {
+        fs_truncate(f, i * 977 % bytes)?
+        fs_truncate(f, bytes)?
+    }
+    fs_close(f)?
+}
+
+// Shortened and grown again and again while it is being read. Which reads come
+// out short is chance. That nothing stops the program, that no other error is
+// reported and that nothing outside the part changes is not. The row goes on
+// until it has seen both kinds, and fails if it does not.
+fn during(mut r: pigment.Reader) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    exists,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+    cancelled,
+} {
+    var row = check.row("shared.shortened_during")
+    let from = pigment.Layout { at: 0, stride: W * 4, w: W, h: H }
+    let bytes = W * H * 4
+    write(bytes)?
+    let s = pigment.open_shared(PATH, bytes)?
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    dirty(mut b)
+    var good: int = 0
+    var ended: int = 0
+    var other: int = 0
+    scope both {
+        both.spawn(fn() {
+            churn(bytes, 20000)?
+        })
+        for i in 0..200000 {
+            if good > 20 && ended > 20 {
+                break
+            }
+            let part = if i % 2 == 0 {
+                pigment.rect(0, 1, W, H - 2)
+            } else {
+                pigment.rect(4, 1, 1, H - 2)
+            }
+            match got(mut b, mut r, s, from, part) {
+                0 => {
+                    good += 1
+                },
+                2 => {
+                    ended += 1
+                },
+                _ => {
+                    other += 1
+                },
+            }
+        }
+    }
+    check.same(mut row, if good > 20 then 1 else 0, 1, 0, good)
+    check.same(mut row, if ended > 20 then 1 else 0, 1, 1, ended)
+    check.same(mut row, other, 0, 2, 0)
+    for x in 0..W {
+        check.same(mut row, pigment.pixel(b, x, 0), was(x, 0), x, 0)
+        check.same(mut row, pigment.pixel(b, x, H - 1), was(x, H - 1), x, H - 1)
+    }
+    pigment.end_bitmap(take b)
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
+// Layouts that cannot be right, and names that are not there.
+fn refused(mut r: pigment.Reader) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("shared.refused")
+    write(4000)?
+    let s = pigment.open_shared(PATH, 4000)?
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    let high: int = 9223372036854775807
+    let all = whole(W, H)
+    dirty(mut b)
+    var i: int = 0
+    for l in [
+        pigment.Layout { at: -4, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 2, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 36, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 42, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: -40, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 40, w: -1, h: 10 },
+        pigment.Layout { at: 0, stride: 40, w: 10, h: -1 },
+        pigment.Layout { at: 0, stride: 40, w: 10, h: 101 },
+        pigment.Layout { at: 3604, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 4004, stride: 40, w: 1, h: 1 },
+        pigment.Layout { at: high - 3, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: high - 3, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 40, w: high, h: 10 },
+        pigment.Layout { at: 0, stride: 40, w: 10, h: high },
+    ] {
+        check.same(mut row, got(mut b, mut r, s, l, all), 1, i, 0)
+        i += 1
+    }
+    let good = pigment.Layout { at: 0, stride: 40, w: 10, h: 10 }
+    check.same(mut row, got(mut b, mut r, s, good, pigment.rect(high, -high, high, high)), 0, 50, 0)
+    check.same(mut row, got(mut b, mut r, s, good, pigment.rect(3, 3, 0, 9)), 0, 51, 0)
+    for y in 0..H {
+        for x in 0..W {
+            check.same(mut row, pigment.pixel(b, x, y), was(x, y), x, y)
+        }
+    }
+    check.same(mut row, got(mut b, mut r, s, good, whole(1, 1)), 0, 52, 0)
+    check.same(mut row, pigment.pixel(b, 0, 0), at_byte(0), 53, 0)
+    var missing: int = 0
+    for name in ["nothing/here", "", "po\u{0}ol"] {
+        let t = pigment.open_shared(name, 4) else {
+            missing += 1
+            continue
+        }
+        pigment.end_shared(take t)
+    }
+    check.same(mut row, missing, 3, 54, 0)
+    pigment.end_bitmap(take b)
+    pigment.end_shared(take s)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    var r = pigment.reader()?
+    var bad = parts(mut r, full)?
+    bad += tall(mut r)?
+    bad += short(mut r)?
+    bad += between(mut r)?
+    bad += during(mut r)?
+    bad += refused(mut r)?
+    pigment.end_reader(take r)
+    print("DONE shared")
+    if bad == 0 then 0 else 1
+}

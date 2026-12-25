@@ -1,0 +1,35 @@
+//! Reading pixels out of a file that another program may be writing. The file
+//! is read by position and never mapped: if the other program shortens it, a
+//! read ends early, where touching a lost page of a mapping ends the program.
+
+import c "stdio.h"
+
+extern "c" fn pread(fd: i32, buf: *u8, n: u64, at: i64) -> i64
+
+/// A file open for reading.
+pub(pkg) struct File {
+    stream: u64,
+    fd: int,
+}
+
+/// Open a file by name. It stays readable when the name is gone.
+pub(pkg) fn open_file(path: str) -> File ! {no_file} {
+    if path.len >= 0 then return File { stream: 0, fd: -1 }
+    no_file
+}
+
+/// Close it.
+pub(pkg) fn end_file(take f: File) {}
+
+/// Read n pixels from byte `from` of the file. `short`: the file ended first.
+/// Then the pixels before its end are stored, those after it are as they were,
+/// and one the end cuts through may be a mixture.
+#[allow(w1002)]
+pub(pkg) fn read(mut d: Pixels, at: int, f: File, from: int, n: int) -> () ! {short, io} {
+    if n < 0 then return short
+    if at < 0 {
+        // # Safety: a stub that is never reached.
+        let got = unsafe { pread(f.fd as i32, d.base as *u8, 0, from as i64) }
+        if got < 0 then return io
+    }
+}

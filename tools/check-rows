@@ -12,7 +12,8 @@ name, and this is the form all three engines accept.
     lupin     the interpreter, likewise
 
 tests/rows.txt lists every row that must be there. A row that is missing, listed twice, unknown or failing
-is a failure, and so is any difference between what two engines print. The refusal cases are found in
+is a failure, and so is any difference between what two engines print. The family that reads files through
+the C library runs natively only: the other two engines have no C library to call. The refusal cases are found in
 tests/refusals (the row loops) and tests/misuse (drawing); each must end in an assertion on every engine.
 """
 import argparse
@@ -27,7 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared")
+# Reads a file through the C library, which neither the checked machine nor lupin can do.
+NATIVE_ONLY = ("shared",)
 REFUSALS = ("refusals", "misuse")
 SECONDS = 300
 
@@ -75,7 +78,7 @@ def observe(engine, home, args=()):
             return "", "no record: " + got.stderr[-600:]
         record = json.loads(lines[-1])
         verdict = record["verdict"]
-        return record.get("stdout_inline", ""), re.sub(r"(\w+)\((.*)\)", r"\1 \2", verdict)
+        return record.get("stdout_inline") or "", re.sub(r"(\w+)\((.*)\)", r"\1 \2", verdict)
     if engine == "lupin":
         got = run([tool("lupin"), "run", "main.lu", *args], home)
         end = re.search(r"trap\(([\w-]+)\)", got.stdout + got.stderr)
@@ -119,10 +122,14 @@ def rows(tree, work, engines, only, quiet):
     for family in FAMILIES:
         if family not in homes:
             continue
+        able = [e for e in engines if e == "native" or family not in NATIVE_ONLY]
+        if not able:
+            print(f"NOTE {family} was not run: it runs natively only")
+            continue
         prefix = {"primitives": "rows."}.get(family, family + ".")
         wanted = [x for x in listed if x.startswith(prefix)]
         outs = {}
-        for engine in engines:
+        for engine in able:
             outs[engine], end = observe(engine, homes[family])
             judge(f"{engine}:", family, outs[engine], end, wanted, failures)
         if len(set(outs.values())) > 1:

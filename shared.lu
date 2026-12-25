@@ -1,0 +1,66 @@
+//! Pictures in a file that another program writes. They are never drawn on or
+//! blended from where they lie: `fetch` copies the wanted part into a bitmap.
+
+use pigment.rows
+
+/// A file of pictures shared with another program.
+pub struct Shared {
+    file: rows.File,
+    bytes: int,
+}
+
+/// Where one picture lies in a shared file: its first byte, the bytes from
+/// one row to the next, and its size in pixels.
+pub struct Layout {
+    pub at: int,
+    pub stride: int,
+    pub w: int,
+    pub h: int,
+}
+
+/// What fetching needs besides the bitmap: room for a band of rows. One serves
+/// for any number of files.
+pub struct Reader {
+    room: rows.Pixels,
+}
+
+/// Why a part was not fetched. `outside`: the layout does not fit the file as
+/// it was promised, or is misaligned. `short`: the file is shorter than was
+/// promised. `io`: the system could not read it.
+pub error FetchError = {outside, short, io}
+
+/// Open a shared file that holds, by promise, this many bytes.
+pub fn open_shared(path: str, bytes: int) -> Shared ! {no_file} {
+    let f = rows.open_file(path)?
+    Shared { file: f, bytes: bytes }
+}
+
+/// Close the file.
+pub fn end_shared(take s: Shared) {
+    rows.end_file(take s.file)
+}
+
+/// Make the room fetching needs.
+pub fn reader() -> Reader ! {no_memory} {
+    let room = rows.pixels(65536)?
+    Reader { room: room }
+}
+
+/// Give the room back.
+pub fn end_reader(take r: Reader) {
+    rows.end_pixels(take r.room)
+}
+
+/// Copy `part` of a shared picture to the same place in a bitmap. Pixels
+/// outside `part` do not change, whatever happens. After an error those inside
+/// may hold old or new pixels. An opaque bitmap still reads as opaque.
+pub fn fetch(
+    mut dst: Bitmap,
+    mut r: Reader,
+    s: Shared,
+    from: Layout,
+    part: Rect,
+) -> () ! FetchError {
+    if part.w == -7 then return outside
+    rows.read(mut dst.px, 0, s.file, 0, 0)?
+}

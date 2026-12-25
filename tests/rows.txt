@@ -42,3 +42,9 @@ draw.shift
 draw.edges
 draw.extremes
 draw.transparent
+shared.parts
+shared.tall
+shared.short
+shared.shortened_between
+shared.shortened_during
+shared.refused
