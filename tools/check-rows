@@ -155,6 +155,10 @@ def rows(tree, work, engines, only, quiet):
             judge("native, full:", family, out, end, wanted, failures)
             if not quiet:
                 print(out, end="")
+        elif not quiet:
+            # Nothing was built, so the names come from an engine that ran; a difference between two is a failure.
+            print(f"on {', '.join(able)}:")
+            print(outs[able[0]], end="")
         checked += len(wanted)
     for family in REFUSALS:
         if family not in homes:
