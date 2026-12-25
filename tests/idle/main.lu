@@ -1,0 +1,41 @@
+//! A program that draws in several tasks, then rests. tools/check-idle counts
+//! how often it wakes while it should be asleep.
+
+use pigment
+
+fn busy(turn: int) -> int ! pigment.BitmapError {
+    var b = pigment.bitmap(64, 64, pigment.BGRA)?
+    let a = pigment.area(b)
+    for i in 0..40 {
+        pigment.tint(mut b, a, pigment.rect(0, 0, 64, 64), pigment.rgba(turn, i, 9, 99))
+    }
+    let p = pigment.pixel(b, 5, 5)
+    pigment.end_bitmap(take b)
+    p
+}
+
+fn main() -> !int {
+    let args = env_args()
+    let bands = args[0].to_int()?
+    let restless = args.len > 1
+    let done = channel[int](bands * 60 + 1)
+    for turn in 0..60 {
+        scope s {
+            for _ in 0..bands {
+                s.spawn(fn() {
+                    done.send(busy(turn)?)?
+                })
+            }
+        }
+    }
+    print("REST")
+    // The control wakes on purpose, so that the counter is seen to count.
+    if restless {
+        for _ in 0..300 {
+            time_sleep_ms(20)
+        }
+    } else {
+        time_sleep_ms(6000)
+    }
+    0
+}

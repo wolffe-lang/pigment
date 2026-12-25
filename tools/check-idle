@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Work split between tasks leaves nothing running behind it.
+
+    python3 -I tools/check-idle
+
+A desktop at rest must not wake the processor. This runs tests/idle, which draws in 1, 4 and 8 tasks at a
+time and then sleeps, and counts for three seconds how often any of its threads is switched to. The last run
+is the control: a program that wakes fifty times a second. If that one looks quiet, the counter is broken
+and the others prove nothing.
+"""
+import ctypes
+import platform
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+HOME = ROOT / ".work" / "idle"
+SECONDS = 3
+
+
+def switches(pid):
+    """(context switches so far, threads) of a process."""
+    if platform.system() == "Linux":
+        total = threads = 0
+        for status in Path(f"/proc/{pid}/task").glob("*/status"):
+            threads += 1
+            total += sum(int(x.split()[1]) for x in status.read_text().splitlines() if "ctxt_switches" in x)
+        return total, threads
+    # proc_taskinfo: six 64-bit numbers, then twelve 32-bit ones; the ninth is switches, the tenth threads.
+    info = (ctypes.c_int32 * 24)()
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    if lib.proc_pidinfo(pid, 4, ctypes.c_uint64(0), info, 96) != 96:
+        raise SystemExit("FAIL the system does not say how often a process ran")
+    return info[20], info[21]
+
+
+def rest(args):
+    p = subprocess.Popen([HOME / "main.bin", *args], stdout=subprocess.PIPE, text=True)
+    try:
+        if p.stdout.readline().strip() != "REST":
+            raise SystemExit(f"FAIL idle {args}: it did not come to rest")
+        time.sleep(1)
+        before, _ = switches(p.pid)
+        time.sleep(SECONDS)
+        after, threads = switches(p.pid)
+        return after - before, threads
+    finally:
+        p.kill()
+        p.wait()
+
+
+def main():
+    shutil.rmtree(HOME, ignore_errors=True)
+    HOME.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "idle" / "main.lu", HOME)
+    (HOME / "pigment").symlink_to(ROOT)
+    got = subprocess.run([WOLF, "build", "--release", "main.lu", "-o", "main.bin"], cwd=HOME, capture_output=True, text=True)
+    if got.returncode != 0:
+        text = got.stdout + got.stderr
+        raise SystemExit("FAIL idle: it does not build\n" + text[max(text.find("error"), 0):][:3000])
+    bad = 0
+    for bands in ("1", "4", "8"):
+        woke, threads = rest([bands])
+        good = woke == 0
+        bad += not good
+        print("PASS" if good else "FAIL", f"idle {bands} bands: woke {woke} times in {SECONDS} s, {threads} threads")
+    woke, _ = rest(["8", "restless"])
+    good = woke >= 30 * SECONDS
+    bad += not good
+    print("PASS" if good else "FAIL", f"idle control: woke {woke} times, and must be seen to")
+    print("RED" if bad else "GREEN", "idle")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
