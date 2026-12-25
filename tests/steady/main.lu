@@ -1,0 +1,120 @@
+//! A call that draws keeps no memory: a desktop makes the same calls for weeks.
+
+use check
+use pigment
+
+const KINDS: int = 17
+
+const W: int = 60
+
+const H: int = 40
+
+struct Stage {
+    b: pigment.Bitmap,
+    s: pigment.Bitmap,
+    m: pigment.Mask,
+    f: pigment.Font,
+    k: pigment.Shapes,
+    r: pigment.Renderer,
+    layers: List[pigment.Layer],
+    damage: List[pigment.Rect],
+    seen: int,
+}
+
+fn stage() -> Stage ! {no_memory, bad_size, bad_format, unknown_image} {
+    let b = pigment.bitmap(W, H, pigment.BGRX)?
+    let s = pigment.bitmap(20, 20, pigment.BGRA)?
+    let m = pigment.mask(20, 20)?
+    let f = pigment.console_font()?
+    let k = pigment.shapes(9)?
+    var r = pigment.renderer_of(64, 20)?
+    let page = pigment.bitmap(30, 20, pigment.BGRX)?
+    let content = pigment.add_image(mut r, take page)
+    let border = pigment.solid(mut r, pigment.rgb(90, 90, 100))?
+    let dark = pigment.shadow(mut r, 5, 2, pigment.rgba(0, 0, 0, 90))?
+    let outer = pigment.round(pigment.rect(10, 8, 34, 24), 7)
+    let inner = pigment.round(pigment.rect(12, 10, 30, 20), 5)
+    var shade = pigment.layer(dark, pigment.rect(0, 0, 34, 24), 10, 10)
+    shade.hole = copy outer
+    var rim = pigment.layer(border, pigment.rect(0, 0, 34, 24), 10, 8)
+    rim.round = copy outer
+    rim.hole = copy inner
+    var inside = pigment.layer(content, pigment.rect(0, 0, 30, 20), 12, 10)
+    inside.round = copy inner
+    Stage {
+        b: b,
+        s: s,
+        m: m,
+        f: f,
+        k: k,
+        r: r,
+        layers: [copy shade, copy rim, copy inside],
+        damage: [pigment.rect(0, 0, 20, 40), pigment.rect(10, 5, 50, 20)],
+        seen: 0,
+    }
+}
+
+fn act(mut t: Stage, kind: int) -> () ! {unknown_image} {
+    let a = pigment.area(t.b)
+    let c = pigment.rgba(10, 20, 30, 200)
+    let r = pigment.rect(3, 4, 30, 20)
+    let all = pigment.rect(0, 0, 20, 20)
+    let shape = pigment.round(r, 6)
+    match kind {
+        0 => pigment.fill(mut t.b, a, r, c),
+        1 => pigment.tint(mut t.b, a, r, c),
+        2 => pigment.outline(mut t.b, a, r, 2, c),
+        3 => pigment.blit(mut t.b, a, 1, 1, t.s, all),
+        4 => pigment.over(mut t.b, a, 1, 1, t.s, all, 99),
+        5 => pigment.stamp(mut t.b, a, 1, 1, t.m, all, c),
+        6 => pigment.shift(mut t.b, a, r, 1, 1),
+        7 => pigment.cell(mut t.b, a, 2, 2, 65, t.f, c, c),
+        8 => {
+            t.seen += pigment.text(mut t.b, a, 2, 2, "steady", t.f, c)
+        },
+        9 => {
+            if pigment.has_glyph(t.f, 65) {
+                t.seen += 1
+            }
+        },
+        10 => pigment.cover(mut t.m, all, 77),
+        11 => pigment.fill_round(mut t.b, a, mut t.k, shape, c),
+        12 => pigment.outline_round(mut t.b, a, mut t.k, shape, 2, c),
+        13 => pigment.shade(mut t.b, a, mut t.k, shape, 2, shape, c),
+        14 => {
+            t.seen += pigment.covered(shape, 4, 5)
+        },
+        15 => pigment.compose(mut t.r, mut t.b, c, t.layers, t.damage, 1)?,
+        _ => {
+            t.seen += pigment.pixel(t.b, 1, 1) + pigment.word_of(c)
+        },
+    }
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    var row = check.row("steady.memory")
+    var t = stage()?
+    for kind in 0..KINDS {
+        // The first call may work something out and keep it.
+        act(mut t, kind)?
+        var kept: int = 0
+        region watch {
+            for _ in 0..(if full then 1000 else 3) {
+                act(mut t, kind)?
+            }
+            // Everything these calls put in the caller's region, freed or not.
+            kept = region_bytes(watch)
+        }
+        check.same(mut row, kept, 0, kind, 0)
+    }
+    pigment.end_bitmap(take t.b)
+    pigment.end_bitmap(take t.s)
+    pigment.end_mask(take t.m)
+    pigment.end_font(take t.f)
+    pigment.end_shapes(take t.k)
+    pigment.end_renderer(take t.r)
+    let bad = check.close(row)
+    print("DONE steady")
+    bad
+}

@@ -31,9 +31,11 @@ from said import errors  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose", "store", "round", "shadow")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose", "store", "round", "shadow", "steady")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
 NATIVE_ONLY = ("shared", "pieces", "store", "misstore")
+# Reads how much memory calls keep. The interpreter counts plain numbers as well, so its count says nothing here.
+NOT_LUPIN = ("steady",)
 REFUSALS = ("refusals", "misuse", "misstore")
 SECONDS = 300
 
@@ -111,6 +113,10 @@ def observe(engine, home, args=()):
     return got.stdout, f"trap {end[1]}" if end else f"exit {got.returncode}"
 
 
+def able_for(family, engines):
+    return [e for e in engines if e == "native" or family not in NATIVE_ONLY and (e != "lupin" or family not in NOT_LUPIN)]
+
+
 def judge(label, family, out, end, wanted, failures):
     seen = collections.Counter()
     for line in out.splitlines():
@@ -144,9 +150,9 @@ def rows(tree, work, engines, only, quiet):
     for family in FAMILIES:
         if family not in homes:
             continue
-        able = [e for e in engines if e == "native" or family not in NATIVE_ONLY]
+        able = able_for(family, engines)
         if not able:
-            print(f"NOTE {family} was not run: it runs natively only")
+            print(f"NOTE {family} was not run: not on {', '.join(engines)}")
             continue
         prefix = {"primitives": "rows."}.get(family, family + ".")
         wanted = [x for x in listed if x.startswith(prefix)]
@@ -173,9 +179,9 @@ def rows(tree, work, engines, only, quiet):
         cases = re.findall(r'^        "([\w.]+)" =>', text, re.M)
         if len(cases) < 5:
             failures.append(f"{family}: only {len(cases)} cases were found")
-        able = [e for e in engines if e == "native" or family not in NATIVE_ONLY]
+        able = able_for(family, engines)
         if not able:
-            print(f"NOTE {family} was not run: it runs natively only")
+            print(f"NOTE {family} was not run: not on {', '.join(engines)}")
             continue
         for engine in able:
             for case in ["none", *cases]:

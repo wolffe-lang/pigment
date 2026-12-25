@@ -77,3 +77,4 @@ compose.shadows
 shadow.exact
 shadow.places
 shadow.extremes
+steady.memory
