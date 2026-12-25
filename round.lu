@@ -33,13 +33,15 @@ fn of_samples(n: int) -> int {
 pub fn covered(s: Round, x: int, y: int) -> int {
     if !contains(s.at, x, y) then return 0
     let r = radius_of(s, WIDEST)
-    let squares = corners_of(s.at, r)
-    for i in 0..squares.len {
-        if contains(squares[i], x, y) {
-            // Counted away from the arc's centre.
-            let across = if i % 2 == 0 then squares[i].x + r - 1 - x else x - squares[i].x
-            let up = if i < 2 then squares[i].y + r - 1 - y else y - squares[i].y
-            return of_samples(samples(r, up, across))
+    region work {
+        let squares = corners_of(s.at, r)
+        for i in 0..squares.len {
+            if contains(squares[i], x, y) {
+                // Counted away from the arc's centre.
+                let across = if i % 2 == 0 then squares[i].x + r - 1 - x else x - squares[i].x
+                let up = if i < 2 then squares[i].y + r - 1 - y else y - squares[i].y
+                return of_samples(samples(r, up, across))
+            }
         }
     }
     255
@@ -240,12 +242,14 @@ fn tint_all(mut dst: Bitmap, a: Area, all: List[Rect], c: Color) {
 pub fn fill_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, c: Color) {
     let here = landed_shape(a, s)
     if is_empty(meet(here.at, a.clip)) then return
-    let r = radius_of(here, k.largest)
-    if r > 0 {
-        let from = corner(mut k, r, 0)
-        stamp_corners(mut dst, a, k, here.at, from, r, c)
+    region work {
+        let r = radius_of(here, k.largest)
+        if r > 0 {
+            let from = corner(mut k, r, 0)
+            stamp_corners(mut dst, a, k, here.at, from, r, c)
+        }
+        tint_all(mut dst, a, middle(here.at, r), c)
     }
-    tint_all(mut dst, a, middle(here.at, r), c)
 }
 
 /// Blend a colour over a frame `thick` pixels wide just inside the shape.
@@ -256,23 +260,25 @@ pub fn outline_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, thick: i
         fill_round(mut dst, a, mut k, s, c)
         return
     }
-    let r = radius_of(here, k.largest)
-    let inner = rect(
-        plus(here.at.x, thick),
-        plus(here.at.y, thick),
-        here.at.w - thick * 2,
-        here.at.h - thick * 2,
-    )
-    var full = List[Rect]()
-    without(mut full, here.at, inner)
-    if r > 0 {
-        for q in corners_of(here.at, r) {
-            full = all_without(full, q)
+    region work {
+        let r = radius_of(here, k.largest)
+        let inner = rect(
+            plus(here.at.x, thick),
+            plus(here.at.y, thick),
+            here.at.w - thick * 2,
+            here.at.h - thick * 2,
+        )
+        var full = List[Rect]()
+        without(mut full, here.at, inner)
+        if r > 0 {
+            for q in corners_of(here.at, r) {
+                full = all_without(full, q)
+            }
+            let from = corner(mut k, r, if thick < r then thick else 0)
+            stamp_corners(mut dst, a, k, here.at, from, r, c)
         }
-        let from = corner(mut k, r, if thick < r then thick else 0)
-        stamp_corners(mut dst, a, k, here.at, from, r, c)
+        tint_all(mut dst, a, full, c)
     }
-    tint_all(mut dst, a, full, c)
 }
 
 // The shape without its corner squares: rectangles it covers fully.

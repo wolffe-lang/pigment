@@ -106,24 +106,26 @@ pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Col
 pub fn text(mut dst: Bitmap, a: Area, x: int, y: int, s: str, f: Font, ink: Color) -> int {
     let set = top_byte(dst)
     var across: int = 0
-    for ch in s.chars() {
-        let c = fit(a, plus(x, across), y, rect(0, 0, CELL_W, CELL_H), CELL_W, CELL_H)
-        if c.w > 0 {
-            let from = glyph_of(f, ch as int) * CELL_H + c.y
-            rows.glyph_over(
-                mut dst.px,
-                c.top * dst.w + c.left,
-                dst.w,
-                f.bits,
-                from,
-                c.x,
-                c.w,
-                c.h,
-                ink.word as u32,
-                set,
-            )
+    region work {
+        for ch in s.chars() {
+            let c = fit(a, plus(x, across), y, rect(0, 0, CELL_W, CELL_H), CELL_W, CELL_H)
+            if c.w > 0 {
+                let from = glyph_of(f, ch as int) * CELL_H + c.y
+                rows.glyph_over(
+                    mut dst.px,
+                    c.top * dst.w + c.left,
+                    dst.w,
+                    f.bits,
+                    from,
+                    c.x,
+                    c.w,
+                    c.h,
+                    ink.word as u32,
+                    set,
+                )
+            }
+            across += CELL_W
         }
-        across += CELL_W
     }
     across
 }

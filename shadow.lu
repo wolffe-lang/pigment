@@ -188,8 +188,10 @@ pub fn shade(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, soft: int, hole:
     let here = landed_shape(a, s)
     let seen = meet(shade_bounds(here.at, soft), a.clip)
     if is_empty(seen) then return
-    let parts = without_shape([copy seen], mut k, landed_shape(a, hole))
-    for i in 0..parts.len {
-        shade_part(mut dst, parts[i], mut k, here, soft, c.word)
+    region work {
+        let parts = without_shape([copy seen], mut k, landed_shape(a, hole))
+        for i in 0..parts.len {
+            shade_part(mut dst, parts[i], mut k, here, soft, c.word)
+        }
     }
 }
