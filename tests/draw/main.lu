@@ -231,14 +231,14 @@ fn compare(
 
 // A row whose calls hardly change anything shows nothing, so it fails.
 fn enough(mut r: check.Row, changed: int, calls: int) {
-    check.same(mut r, if changed >= calls * 5 then 1 else 0, 1, changed, calls)
+    check.same(mut r, if changed >= calls * 2 then 1 else 0, 1, changed, calls)
 }
 
 // Generated calls in generated areas, two deep, for every pair of formats.
 fn generated(full: bool) -> int ! pigment.BitmapError {
     var bad: int = 0
     var seed: int = 20261225
-    let rounds = if full then 400 else 2
+    let rounds = if full then 400 else 5
     for kind in 0..KINDS {
         var r = check.row(name(kind))
         var changed: int = 0

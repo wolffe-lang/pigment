@@ -83,3 +83,48 @@ pub fn inside(a: Area, r: Rect) -> Area {
 pub fn clipped(a: Area, r: Rect) -> Area {
     Area { left: a.left, top: a.top, clip: place(a, r) }
 }
+
+// Where a copy lands and where it comes from, once cut to size: w by h pixels
+// from x, y of the source to left, top of the bitmap.
+struct Fit {
+    left: int,
+    top: int,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+// Cut `part` of a source of sw by sh, whose corner goes to x, y of the area.
+fn fit(a: Area, x: int, y: int, part: Rect, sw: int, sh: int) -> Fit {
+    let real = meet(part, rect(0, 0, sw, sh))
+    let left = landing(a.left, x, real.x, part.x, real.w)
+    let top = landing(a.top, y, real.y, part.y, real.h)
+    let seen = meet(rect(left, top, real.w, real.h), a.clip)
+    if is_empty(seen) then return Fit { left: 0, top: 0, x: 0, y: 0, w: 0, h: 0 }
+    Fit {
+        left: seen.x,
+        top: seen.y,
+        x: real.x + seen.x - left,
+        y: real.y + seen.y - top,
+        w: seen.w,
+        h: seen.h,
+    }
+}
+
+// corner + at + (first - start), where first is at or after start. A negative
+// `at` is added to the offset first, so that a sum held at the end of the
+// range is one that really lies far outside.
+fn landing(corner: int, at: int, first: int, start: int, size: int) -> int {
+    if size <= 0 then return 0
+    let offset = first - start
+    if at < 0 then plus(corner, at + offset) else plus(plus(corner, at), offset)
+}
+
+// The pixels of a move by dx, dy that start and end inside the area: where
+// they end.
+fn landed(a: Area, r: Rect, dx: int, dy: int) -> Rect {
+    let start = place(a, r)
+    if is_empty(start) then return start
+    meet(rect(plus(start.x, dx), plus(start.y, dy), start.w, start.h), a.clip)
+}

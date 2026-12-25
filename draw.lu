@@ -2,25 +2,109 @@
 //! can fail: what lies outside the area or the source is not drawn, for any
 //! numbers at all.
 
+use pigment.rows
+
+// What is or-ed into a result: an opaque bitmap's unused byte is always 255.
+fn top_byte(b: Bitmap) -> u32 {
+    if b.format == BGRX then OPAQUE as u32 else 0
+}
+
 /// Store a colour in every pixel of `r`, its alpha too.
-pub fn fill(mut dst: Bitmap, a: Area, r: Rect, c: Color) {}
+pub fn fill(mut dst: Bitmap, a: Area, r: Rect, c: Color) {
+    let part = place(a, r)
+    let word = c.word as u32 | top_byte(dst)
+    for y in part.y..part.y + part.h {
+        rows.fill(mut dst.px, y * dst.w + part.x, part.w, word)
+    }
+}
 
 /// Blend a colour over every pixel of `r`.
-pub fn tint(mut dst: Bitmap, a: Area, r: Rect, c: Color) {}
+pub fn tint(mut dst: Bitmap, a: Area, r: Rect, c: Color) {
+    let part = place(a, r)
+    let set = top_byte(dst)
+    for y in part.y..part.y + part.h {
+        rows.tint(mut dst.px, y * dst.w + part.x, part.w, c.word as u32, set)
+    }
+}
 
 /// Store a colour in a frame `thick` pixels wide just inside `r`.
-pub fn outline(mut dst: Bitmap, a: Area, r: Rect, thick: int, c: Color) {}
+pub fn outline(mut dst: Bitmap, a: Area, r: Rect, thick: int, c: Color) {
+    if thick <= 0 || is_empty(r) then return
+    if thick >= r.w - thick || thick >= r.h - thick {
+        fill(mut dst, a, r, c)
+        return
+    }
+    let below = plus(r.y, r.h - thick)
+    let right = plus(r.x, r.w - thick)
+    let middle = plus(r.y, thick)
+    let tall = r.h - thick - thick
+    fill(mut dst, a, rect(r.x, r.y, r.w, thick), c)
+    fill(mut dst, a, rect(r.x, below, r.w, thick), c)
+    fill(mut dst, a, rect(r.x, middle, thick, tall), c)
+    fill(mut dst, a, rect(right, middle, thick, tall), c)
+}
 
 /// Store the pixels of `part` of `src` with their corner at x, y. Onto an
 /// opaque bitmap they land as they look over black.
-pub fn blit(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect) {}
+pub fn blit(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect) {
+    let f = fit(a, x, y, part, src.w, src.h)
+    let set = top_byte(dst) | top_byte(src)
+    for i in 0..f.h {
+        rows.blit(
+            mut dst.px,
+            (f.top + i) * dst.w + f.left,
+            src.px,
+            (f.y + i) * src.w + f.x,
+            f.w,
+            set,
+        )
+    }
+}
 
 /// Blend `part` of `src` over the bitmap, faded by `alpha`, 0 to 255.
-pub fn over(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect, alpha: int) {}
+pub fn over(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect, alpha: int) {
+    assert(alpha >= 0 && alpha <= 255)
+    if alpha == 0 then return
+    let f = fit(a, x, y, part, src.w, src.h)
+    let set = top_byte(dst)
+    let from = top_byte(src)
+    for i in 0..f.h {
+        let at = (f.top + i) * dst.w + f.left
+        let of = (f.y + i) * src.w + f.x
+        if alpha < 255 {
+            rows.over_faded(mut dst.px, at, src.px, of, f.w, alpha, from, set)
+        } else if src.format == BGRX {
+            rows.blit(mut dst.px, at, src.px, of, f.w, from)
+        } else {
+            rows.over(mut dst.px, at, src.px, of, f.w, 0, set)
+        }
+    }
+}
 
 /// Blend a colour over the bitmap through `part` of a mask.
-pub fn stamp(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, c: Color) {}
+pub fn stamp(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, c: Color) {
+    let f = fit(a, x, y, part, m.w, m.h)
+    let set = top_byte(dst)
+    for i in 0..f.h {
+        rows.stamp(
+            mut dst.px,
+            (f.top + i) * dst.w + f.left,
+            m.cov,
+            (f.y + i) * m.w + f.x,
+            f.w,
+            c.word as u32,
+            set,
+        )
+    }
+}
 
 /// Move the pixels of `r` by dx, dy. Only pixels that start and end inside the
 /// area move; the pixels they leave keep what they had.
-pub fn shift(mut dst: Bitmap, a: Area, r: Rect, dx: int, dy: int) {}
+pub fn shift(mut dst: Bitmap, a: Area, r: Rect, dx: int, dy: int) {
+    let to = landed(a, r, dx, dy)
+    for i in 0..to.h {
+        // Downwards, the last row goes first, before another row lands on it.
+        let y = if dy > 0 then to.y + to.h - 1 - i else to.y + i
+        rows.shift(mut dst.px, y * dst.w + to.x, (y - dy) * dst.w + to.x - dx, to.w)
+    }
+}
