@@ -1,0 +1,31 @@
+//! Shared memory used the wrong way round. Each case must stop the program.
+
+use pigment
+
+fn main() -> !int {
+    let args = env_args()
+    let which = if args.len > 0 then args[0] else "none"
+    fs_write_bytes("pool", [1 as byte, 2 as byte, 3 as byte, 4 as byte])?
+    var out = pigment.map_pool("pool", 4)?
+    var back = pigment.open_shared("pool", 4)?
+    var r = pigment.reader()?
+    var b = pigment.bitmap(1, 1, pigment.BGRA)?
+    let l = pigment.Layout { at: 0, stride: 4, w: 1, h: 1 }
+    let part = pigment.rect(0, 0, 1, 1)
+    print("CASE {which}")
+    match which {
+        "fetch.from_window" => pigment.fetch(mut b, mut r, out, l, part) else |_| {},
+        "store.to_reader" => pigment.store(mut back, l, pigment.BGRA, b, part) else |_| {},
+        "store.order_high" => pigment.store(mut out, l, 3, b, part) else |_| {},
+        "store.order_low" => pigment.store(mut out, l, -1, b, part) else |_| {},
+        "store.order_unseen" =>
+            pigment.store(mut out, l, 7, b, pigment.rect(5, 5, 1, 1)) else |_| {},
+        _ => {},
+    }
+    print("SURVIVED {which}")
+    pigment.end_shared(take out)
+    pigment.end_shared(take back)
+    pigment.end_reader(take r)
+    pigment.end_bitmap(take b)
+    0
+}

@@ -61,6 +61,11 @@ pub(pkg) fn open_file(path: str) -> File ! {no_file} {
     file
 }
 
+/// No file at all.
+pub(pkg) fn closed_file() -> File {
+    File { stream: 0, fd: -1 }
+}
+
 /// Close it.
 pub(pkg) fn end_file(take f: File) {
     // # Safety: `take` ends the caller's use; the stream came from fopen (3).

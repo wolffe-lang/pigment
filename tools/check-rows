@@ -14,7 +14,7 @@ name, and this is the form all three engines accept.
 tests/rows.txt lists every row that must be there. A row that is missing, listed twice, unknown or failing
 is a failure, and so is any difference between what two engines print. The family that reads files through
 the C library runs natively only: the other two engines have no C library to call. The refusal cases are found in
-tests/refusals (the row loops) and tests/misuse (drawing); each must end in an assertion on every engine.
+tests/refusals (the row loops), tests/misuse (drawing) and tests/misstore (shared memory); each must end in an assertion on every engine.
 """
 import argparse
 import collections
@@ -31,10 +31,10 @@ from said import errors  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "shared", "pieces", "text", "compose", "store")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
-NATIVE_ONLY = ("shared", "pieces")
-REFUSALS = ("refusals", "misuse")
+NATIVE_ONLY = ("shared", "pieces", "store", "misstore")
+REFUSALS = ("refusals", "misuse", "misstore")
 SECONDS = 300
 
 
@@ -44,8 +44,14 @@ def tool(name):
 
 
 def run(args, cwd):
+    # A family may ask for a file as its standard input: a descriptor from outside, known only by its number.
+    asks = ROOT / "tests" / cwd.name / "input-bytes.txt"
+    given = subprocess.DEVNULL
+    if asks.exists():
+        (cwd / "device").write_bytes(bytes(int(asks.read_text())))
+        given = open(cwd / "device", "r+b")
     try:
-        return subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True, text=True, timeout=SECONDS)
+        return subprocess.run([str(a) for a in args], cwd=cwd, stdin=given, capture_output=True, text=True, timeout=SECONDS)
     except subprocess.TimeoutExpired:
         raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
 
@@ -167,7 +173,11 @@ def rows(tree, work, engines, only, quiet):
         cases = re.findall(r'^        "([\w.]+)" =>', text, re.M)
         if len(cases) < 5:
             failures.append(f"{family}: only {len(cases)} cases were found")
-        for engine in engines:
+        able = [e for e in engines if e == "native" or family not in NATIVE_ONLY]
+        if not able:
+            print(f"NOTE {family} was not run: it runs natively only")
+            continue
+        for engine in able:
             for case in ["none", *cases]:
                 out, end = observe(engine, homes[family], [case])
                 want = ("trap assert", f"CASE {case}\n")

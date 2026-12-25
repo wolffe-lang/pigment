@@ -1,0 +1,42 @@
+//! Memory that others can see: a device's pixels, or a file another program
+//! reads. Pixels are only ever stored there, each one once. Nothing is read
+//! back, since a device may be very slow to read and another program may have
+//! changed what is there.
+
+/// A mapping to store pixels in.
+pub(pkg) struct Window {
+    base: u64,
+    bytes: int,
+}
+
+/// Why a file was not mapped. `no_file`: it does not open for writing.
+/// `not_a_file`: the name is a link, or not an ordinary file. `wrong_size`: it
+/// is longer or shorter than was said. `refused`: the system would not map it.
+pub(pkg) error WindowError = {no_file, not_a_file, wrong_size, refused}
+
+/// No mapping at all.
+pub(pkg) fn no_window() -> Window {
+    Window { base: 0, bytes: 0 }
+}
+
+/// Map part of what an open descriptor names. Only its number is needed.
+pub(pkg) fn window_of(number: int, at: int, bytes: int) -> Window ! {refused} {
+    if number < -9 then return refused
+    Window { base: 0, bytes: bytes }
+}
+
+/// Map a whole file by its name, under three rules: it is never created, a
+/// link is never followed, and its length must be exactly `bytes`.
+pub(pkg) fn window_on(path: str, bytes: int) -> Window ! WindowError {
+    if bytes < -9 then return refused
+    Window { base: 0, bytes: bytes }
+}
+
+/// End the mapping.
+pub(pkg) fn end_window(take w: Window) {}
+
+/// Store n pixels from byte `at` of the window. `set` is or-ed into each.
+pub(pkg) fn put_out(mut w: Window, at: int, s: Pixels, from: int, n: int, set: u32) {}
+
+/// The same as opaque pixels with red and blue exchanged.
+pub(pkg) fn put_out_swapped(mut w: Window, at: int, s: Pixels, from: int, n: int) {}

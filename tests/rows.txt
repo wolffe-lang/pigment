@@ -61,3 +61,8 @@ compose.extremes
 shared.image
 text.has_glyph
 text.bold_cut
+store.parts
+store.pool_rules
+store.then_fetch
+store.device
+store.outside

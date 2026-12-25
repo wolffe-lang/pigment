@@ -66,3 +66,8 @@ fn fetch_image
 fn layer
 fn compose
 fn has_glyph
+const RGBX
+error PoolError
+fn map_pool
+fn map_shared
+fn store

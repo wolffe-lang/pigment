@@ -1,0 +1,363 @@
+//! Pixels out to memory that others can see. The file is read back through std,
+//! byte by byte, so nothing here trusts the library's own reading.
+
+use check
+use pigment
+use reference
+
+const W: int = 29
+
+const H: int = 17
+
+const SIZE: int = 20000
+
+const DEVICE: int = 200000
+
+fn before(p: int) -> int {
+    (p * 37 + 11) % 256
+}
+
+fn fresh(path: str, size: int) -> () ! {denied, invalid, io, not_found} {
+    var out = List[byte]()
+    for p in 0..size {
+        (mut out).push(before(p) as byte)
+    }
+    fs_write_bytes(path, out)?
+}
+
+fn put(
+    mut to: pigment.Shared,
+    l: pigment.Layout,
+    order: int,
+    b: pigment.Bitmap,
+    part: pigment.Rect,
+) -> int {
+    pigment.store(mut to, l, order, b, part) else {
+        return 1
+    }
+    0
+}
+
+fn covers(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+// The pixel as the picture stores it.
+fn stored(p: int, order: int, opaque: bool) -> int {
+    let q = if opaque then reference.opaque(p) else p
+    if order == pigment.BGRA {
+        q
+    } else if order == pigment.BGRX {
+        reference.opaque(q)
+    } else {
+        reference.opaque(reference.swapped(q))
+    }
+}
+
+// Compare every byte of the file with what it held, but for the part.
+fn compare(
+    mut row: check.Row,
+    path: str,
+    l: pigment.Layout,
+    order: int,
+    opaque: bool,
+    px: List[int],
+    part: pigment.Rect,
+    fits: bool,
+    case: int,
+) -> int ! {denied, io, not_found} {
+    let now = fs_read_bytes(path)?
+    var want = List[int]()
+    for p in 0..now.len {
+        (mut want).push(before(p))
+    }
+    var changed: int = 0
+    if fits {
+        for y in 0..H {
+            for x in 0..W {
+                if covers(part, x, y) && x < l.w && y < l.h {
+                    let v = stored(px[y * W + x], order, opaque)
+                    for c in 0..4 {
+                        want[l.at + y * l.stride + x * 4 + c] = reference.channel(v, c)
+                    }
+                    changed += 1
+                }
+            }
+        }
+    }
+    for p in 0..now.len {
+        check.same(mut row, now[p] as int, want[p], case, p)
+    }
+    changed
+}
+
+// Generated layouts, parts, orders and both kinds of bitmap.
+fn parts(full: bool) -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    not_a_file,
+    wrong_size,
+    refused,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("store.parts")
+    var seed: int = 20261225
+    var changed: int = 0
+    for case in 0..(if full then 300 else 24) {
+        fresh("pool", SIZE)?
+        var to = pigment.map_pool("pool", SIZE)?
+        let opaque = case % 2 == 1
+        var b = pigment.bitmap(W, H, case % 2)?
+        var px = List[int]()
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut b, i % W, i / W, p)
+            (mut px).push(p)
+        }
+        let w = 1 + check.below(mut seed, 40)
+        let h = 1 + check.below(mut seed, 24)
+        let l = pigment.Layout {
+            at: check.below(mut seed, 50) * 4,
+            stride: (w + check.below(mut seed, 200)) * 4,
+            w: w,
+            h: h,
+        }
+        let x = check.below(mut seed, 20) - 5
+        let y = check.below(mut seed, 14) - 5
+        let part = pigment.rect(x, y, check.below(mut seed, 40), check.below(mut seed, 30))
+        let order = case % 3
+        let fits = l.at + l.stride * h <= SIZE
+        check.same(mut row, put(mut to, l, order, b, part), if fits then 0 else 1, case, -1)
+        changed += compare(mut row, "pool", l, order, opaque, px, part, fits, case)?
+        pigment.end_shared(take to)
+        pigment.end_bitmap(take b)
+    }
+    check.same(mut row, if changed > 500 then 1 else 0, 1, changed, 0)
+    check.close(row)
+}
+
+// 0 mapped, 1 no_file, 2 not_a_file, 3 wrong_size, 4 refused
+fn pool(path: str, bytes: int) -> int {
+    let s = pigment.map_pool(path, bytes) else |e| match e {
+        no_file => { return 1 },
+        not_a_file => { return 2 },
+        wrong_size => { return 3 },
+        refused => { return 4 },
+    }
+    pigment.end_shared(take s)
+    0
+}
+
+fn there(path: str) -> int {
+    let r = fs_lstat(path) else {
+        return 0
+    }
+    if r.len > 0 then 1 else 0
+}
+
+// The three rules for a pool: none is made, no link is followed, and the
+// length is the one that was said.
+fn rules() -> int ! {denied, exists, invalid, io, not_found, unsupported} {
+    var row = check.row("store.pool_rules")
+    fresh("pool", 100)?
+    fs_symlink("pool", "link")?
+    fs_symlink("nowhere", "dangling")?
+    fs_create_dir("folder")?
+    fs_mkfifo("pipe", 384)?
+    check.same(mut row, pool("pool", 100), 0, 0, 0)
+    check.same(mut row, pool("missing", 100), 1, 1, 0)
+    check.same(mut row, there("missing"), 0, 1, 1)
+    check.same(mut row, pool("link", 100), 2, 2, 0)
+    check.same(mut row, pool("dangling", 100), 1, 3, 0)
+    check.same(mut row, there("nowhere"), 0, 3, 1)
+    check.same(mut row, pool("folder", 100), 1, 4, 0)
+    check.same(mut row, pool("pipe", 100), 2, 5, 0)
+    check.same(mut row, pool("", 100), 1, 6, 0)
+    check.same(mut row, pool("po\u{0}ol", 100), 1, 7, 0)
+    for wrong in [99, 101, 0, -1, 9223372036854775807] {
+        check.same(mut row, pool("pool", wrong), 3, 8, wrong)
+    }
+    // Nothing above wrote to the file or cut it.
+    let now = fs_read_bytes("pool")?
+    check.same(mut row, now.len, 100, 9, 0)
+    for p in 0..now.len {
+        check.same(mut row, now[p] as int, before(p), 9, p)
+    }
+    // An empty file has the right length and nothing to map.
+    fresh("empty", 0)?
+    check.same(mut row, pool("empty", 0), 4, 10, 0)
+    check.close(row)
+}
+
+// One program stores and another fetches; the name may be gone by then.
+fn round() -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    not_a_file,
+    wrong_size,
+    refused,
+    no_memory,
+    bad_size,
+    bad_format,
+    outside,
+    short,
+} {
+    var row = check.row("store.then_fetch")
+    fresh("pool", SIZE)?
+    var to = pigment.map_pool("pool", SIZE)?
+    let back = pigment.open_shared("pool", SIZE)?
+    fs_remove("pool")?
+    var r = pigment.reader()?
+    var a = pigment.bitmap(W, H, pigment.BGRA)?
+    var b = pigment.bitmap(W, H, pigment.BGRA)?
+    let l = pigment.Layout { at: 128, stride: 640, w: W, h: H }
+    var seed: int = 3
+    for turn in 0..3 {
+        for i in 0..W * H {
+            pigment.poke(mut a, i % W, i / W, check.word(mut seed))
+        }
+        pigment.store(mut to, l, pigment.BGRA, a, pigment.rect(0, 0, W, H))?
+        pigment.fetch(mut b, mut r, back, l, pigment.rect(0, 0, W, H))?
+        for i in 0..W * H {
+            check.same(
+                mut row,
+                pigment.pixel(b, i % W, i / W),
+                pigment.pixel(a, i % W, i / W),
+                turn,
+                i,
+            )
+        }
+    }
+    check.same(mut row, if pigment.pixel(b, 3, 3) != pigment.pixel(b, 4, 3) then 1 else 0, 1, 9, 0)
+    pigment.end_shared(take to)
+    pigment.end_shared(take back)
+    pigment.end_reader(take r)
+    pigment.end_bitmap(take a)
+    pigment.end_bitmap(take b)
+    check.close(row)
+}
+
+fn device(number: int, at: int, bytes: int) -> int {
+    let s = pigment.map_shared(number, at, bytes) else {
+        return 1
+    }
+    pigment.end_shared(take s)
+    0
+}
+
+// Standard input is a file from outside, known here by its number alone: 0.
+fn numbered() -> int ! {denied, invalid, io, not_found, refused, no_memory, bad_size, bad_format} {
+    var row = check.row("store.device")
+    fresh("device", DEVICE)?
+    var b = pigment.bitmap(W, H, pigment.BGRX)?
+    var px = List[int]()
+    for i in 0..W * H {
+        pigment.poke(mut b, i % W, i / W, i * 70001 % 16777216)
+        (mut px).push(i * 70001 % 16777216)
+    }
+    // From a page in: 65536 is a whole number of pages wherever this runs.
+    var to = pigment.map_shared(0, 65536, 100000)?
+    let l = pigment.Layout { at: 0, stride: 400, w: W, h: H }
+    let part = pigment.rect(2, 3, 20, 9)
+    check.same(mut row, put(mut to, l, pigment.RGBX, b, part), 0, 0, 0)
+    let shifted = pigment.Layout { at: 65536, stride: 400, w: W, h: H }
+    let n = compare(mut row, "device", shifted, pigment.RGBX, true, px, part, true, 1)?
+    check.same(mut row, n, 180, 2, 0)
+    // Its size is the one that was given, whatever the file's is.
+    let last = pigment.Layout { at: 100000 - 116, stride: 116, w: W, h: 1 }
+    check.same(mut row, put(mut to, last, pigment.BGRX, b, pigment.rect(0, 0, 0, 0)), 0, 3, 0)
+    let past = pigment.Layout { at: 100000 - 112, stride: 116, w: W, h: 1 }
+    check.same(mut row, put(mut to, past, pigment.BGRX, b, part), 1, 4, 0)
+    pigment.end_shared(take to)
+    pigment.end_bitmap(take b)
+    let high: int = 9223372036854775807
+    check.same(mut row, device(0, 0, DEVICE), 0, 5, 0)
+    var i: int = 0
+    for number in [-1, 999, 2147483647, 2147483648, 4294967296, high, -high] {
+        check.same(mut row, device(number, 0, 4096), 1, 6, i)
+        i += 1
+    }
+    // Between two pages, before the start, and no bytes at all.
+    check.same(mut row, device(0, 100, 4096), 1, 7, 0)
+    check.same(mut row, device(0, -65536, 4096), 1, 7, 1)
+    check.same(mut row, device(0, 0, 0), 1, 7, 2)
+    check.same(mut row, device(0, 0, -1), 1, 7, 3)
+    check.close(row)
+}
+
+// Layouts that cannot be right store nothing.
+fn refused() -> int ! {
+    denied,
+    invalid,
+    io,
+    not_found,
+    no_file,
+    not_a_file,
+    wrong_size,
+    refused,
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var row = check.row("store.outside")
+    fresh("pool", 4000)?
+    var to = pigment.map_pool("pool", 4000)?
+    let b = pigment.bitmap(W, H, pigment.BGRX)?
+    let high: int = 9223372036854775807
+    var i: int = 0
+    for l in [
+        pigment.Layout { at: -4, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 2, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 36, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: 40, w: 10, h: 101 },
+        pigment.Layout { at: 3604, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: high - 3, stride: 40, w: 10, h: 10 },
+        pigment.Layout { at: 0, stride: high - 3, w: 10, h: 10 },
+    ] {
+        check.same(mut row, put(mut to, l, pigment.BGRA, b, pigment.rect(0, 0, W, H)), 1, i, 0)
+        i += 1
+    }
+    let good = pigment.Layout { at: 0, stride: 40, w: 10, h: 10 }
+    check.same(
+        mut row,
+        put(mut to, good, pigment.BGRA, b, pigment.rect(high, -high, high, high)),
+        0,
+        20,
+        0,
+    )
+    check.same(mut row, put(mut to, good, pigment.BGRA, b, pigment.rect(3, 3, 0, 9)), 0, 21, 0)
+    let now = fs_read_bytes("pool")?
+    for p in 0..now.len {
+        check.same(mut row, now[p] as int, before(p), 22, p)
+    }
+    pigment.end_shared(take to)
+    pigment.end_bitmap(take b)
+    check.close(row)
+}
+
+fn tidy() {
+    for name in ["pool", "link", "dangling", "pipe", "empty"] {
+        fs_remove(name) else |_| {}
+    }
+    fs_remove_dir("folder") else |_| {}
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    tidy()
+    let one = parts(full)?
+    let two = rules()?
+    let three = round()?
+    let four = numbered()?
+    let five = refused()?
+    print("DONE store")
+    if one + two + three + four + five == 0 then 0 else 1
+}

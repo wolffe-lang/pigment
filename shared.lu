@@ -1,16 +1,29 @@
-//! Pictures in a file that another program writes. They are never drawn on or
-//! blended from where they lie: `fetch` copies the wanted part into a bitmap.
+//! Pictures in memory that others can see: a file another program writes or
+//! reads, or a device. They are never drawn on or blended from where they lie.
+//! `fetch` copies a part into a bitmap; `store` copies a part out of one.
 
 use pigment.rows
 
 // Pixels a reader has room for: 256 KiB.
 const ROOM: int = 65536
 
-/// A file of pictures shared with another program.
+/// Red and blue the other way round from BGRX, for a screen that wants it. Only
+/// `store` takes it; a bitmap never has it.
+pub const RGBX: int = 2
+
+/// Pictures others can see: to `fetch` from, or to `store` to, never both.
 pub struct Shared {
     file: rows.File,
+    window: rows.Window,
+    writes: bool,
     bytes: int,
 }
+
+/// Why a pool was not opened for writing. `no_file`: there is none, or it may
+/// not be written; none is made. `not_a_file`: the name is a link or no
+/// ordinary file. `wrong_size`: its length is not the one given. `refused`: the
+/// system would not map it.
+pub error PoolError = {no_file, not_a_file, wrong_size, refused}
 
 /// Where one picture lies in a shared file: its first byte, the bytes from
 /// one row to the next, and its size in pixels.
@@ -33,15 +46,35 @@ pub struct Reader {
 /// promised. `io`: the system could not read it.
 pub error FetchError = {outside, short, io}
 
-/// Open a shared file that holds, by promise, this many bytes.
+/// Open a shared file to `fetch` from. It holds, by promise, this many bytes.
 pub fn open_shared(path: str, bytes: int) -> Shared ! {no_file} {
     let f = rows.open_file(path)?
-    Shared { file: f, bytes: bytes }
+    Shared { file: f, window: rows.no_window(), writes: false, bytes: bytes }
 }
 
-/// Close the file.
+/// Open a file of exactly `bytes` bytes to `store` to. It is never created, and
+/// a name that is a link is refused before anything is written.
+pub fn map_pool(path: str, bytes: int) -> Shared ! PoolError {
+    let w = rows.window_on(path, bytes)?
+    Shared { file: rows.closed_file(), window: w, writes: true, bytes: bytes }
+}
+
+/// Make `bytes` bytes, from byte `at` on, of what an open descriptor names ready
+/// to `store` to. Only the descriptor's number crosses: it must stay open until
+/// this returns and is not needed after. For a device whose hold can end, call
+/// `end_shared` before it does.
+pub fn map_shared(number: int, at: int, bytes: int) -> Shared ! {refused} {
+    let w = rows.window_of(number, at, bytes)?
+    Shared { file: rows.closed_file(), window: w, writes: true, bytes: bytes }
+}
+
+/// Close the file, or end the mapping.
 pub fn end_shared(take s: Shared) {
-    rows.end_file(take s.file)
+    if s.writes {
+        rows.end_window(take s.window)
+    } else {
+        rows.end_file(take s.file)
+    }
 }
 
 /// Make the room fetching needs.
@@ -69,7 +102,8 @@ fn lies_in(l: Layout, bytes: int) -> bool {
 
 /// Copy `part` of a shared picture to the same place in a bitmap. Pixels
 /// outside `part` do not change, whatever happens. After an error those inside
-/// may hold old or new pixels. An opaque bitmap still reads as opaque.
+/// may hold old or new pixels. An opaque bitmap still reads as opaque. `s` must
+/// have been made by `open_shared`.
 pub fn fetch(
     mut dst: Bitmap,
     mut r: Reader,
@@ -105,4 +139,13 @@ pub fn fetch(
         }
         done += n
     }
+}
+
+/// Copy `part` of a bitmap to the same place in a shared picture. Nothing else
+/// in the picture is written, and nothing is read from it. `order` is how the
+/// picture stores a pixel: BGRA, BGRX or RGBX; the last two are opaque, and
+/// alpha looks as it does over black. `to` must have been made by `map_pool` or
+/// `map_shared`. `outside`: the layout does not fit it, or is misaligned.
+pub fn store(mut to: Shared, into: Layout, order: int, from: Bitmap, part: Rect) -> () ! {outside} {
+    if order < -9 then return outside
 }

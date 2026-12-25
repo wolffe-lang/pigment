@@ -27,3 +27,12 @@ fn open_file
 fn end_file
 fn read
 error ReadError
+struct Window
+error WindowError
+fn no_window
+fn window_of
+fn window_on
+fn end_window
+fn put_out
+fn put_out_swapped
+fn closed_file
