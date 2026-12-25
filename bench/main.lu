@@ -224,35 +224,37 @@ fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
             var turns: int = 0
             var spent: int = 0
             while spent < least {
-                if kind < 4 {
-                    let fancy = kind % 2 == 1
-                    let layers = windows(border, dark, content, wall, fancy, turns % 2 * 20)
-                    var damage = [pigment.rect(0, 0, W, H)]
-                    if kind >= 2 {
-                        let far = if fancy then pigment.reach(8) else 0
-                        damage = [
-                            pigment.rect(1300 - far, 750 - far, 1220 + far * 2, 666 + far * 2),
-                        ]
-                    }
-                    pigment.compose(mut r, mut out, black, layers, damage, 1)?
-                } else {
-                    // New room each time, so that nothing is ready.
-                    var k = pigment.shapes(18)?
-                    let s = pigment.round(pigment.rect(0, 0, 300, 200), 18)
-                    let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
-                    let a = pigment.inside(pigment.area(out), pigment.rect(30, 30, 1, 1))
-                    if kind == 4 {
-                        pigment.fill_round(
-                            mut out,
-                            a,
-                            mut k,
-                            pigment.round(pigment.rect(0, 0, 300, 200), 18),
-                            black,
-                        )
+                region turn {
+                    if kind < 4 {
+                        let fancy = kind % 2 == 1
+                        let layers = windows(border, dark, content, wall, fancy, turns % 2 * 20)
+                        var damage = [pigment.rect(0, 0, W, H)]
+                        if kind >= 2 {
+                            let far = if fancy then pigment.reach(8) else 0
+                            damage = [
+                                pigment.rect(1300 - far, 750 - far, 1220 + far * 2, 666 + far * 2),
+                            ]
+                        }
+                        pigment.compose(mut r, mut out, black, layers, damage, 1)?
                     } else {
-                        pigment.shade(mut out, a, mut k, s, 8, none, black)
+                        // New room each time, so that nothing is ready.
+                        var k = pigment.shapes(18)?
+                        let s = pigment.round(pigment.rect(0, 0, 300, 200), 18)
+                        let none = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+                        let a = pigment.inside(pigment.area(out), pigment.rect(30, 30, 1, 1))
+                        if kind == 4 {
+                            pigment.fill_round(
+                                mut out,
+                                a,
+                                mut k,
+                                pigment.round(pigment.rect(0, 0, 300, 200), 18),
+                                black,
+                            )
+                        } else {
+                            pigment.shade(mut out, a, mut k, s, 8, none, black)
+                        }
+                        pigment.end_shapes(take k)
                     }
-                    pigment.end_shapes(take k)
                 }
                 turns += 1
                 spent = os_clock_ns() - start
