@@ -540,3 +540,89 @@ gate = "scenes"
 engine = "checked"
 edits = [["(p >> 8 & 0x00ff00ff) * k + 0x00800080", "(p >> 8 & 0x00ff00ff) * k + 0x00000080"]]
 red = ["scenes on checked:"]
+
+[[plant]]
+name = "take the samples at the corners of their cells"
+file = "round.lu"
+within = "fn add_arc("
+gate = "round"
+edits = [["let d = 2 * line + 1", "let d = 2 * line"]]
+red = ["round on native:"]
+
+[[plant]]
+name = "round the coverage down"
+file = "round.lu"
+within = "fn of_samples("
+edits = [["+ 65536", ""]]
+red = ["round.covered", "round.fill", "compose.cut"]
+
+[[plant]]
+name = "let the radius be more than half a side"
+file = "round.lu"
+within = "fn radius_of("
+edits = [["smaller(s.at.w / 2, s.at.h / 2)", "s.at.w / 2"]]
+red = ["round.covered"]
+
+[[plant]]
+name = "give the frame's inside the same radius as its outside"
+file = "round.lu"
+within = "fn corner("
+edits = [["r - thick, -1", "r, -1"]]
+red = ["round.outline", "round.places"]
+
+[[plant]]
+name = "believe a place holds what was asked for"
+file = "round.lu"
+within = "fn corner("
+edits = [[" && k.thick[i] == thick", ""]]
+red = ["round.places"]
+
+[[plant]]
+name = "forget to mirror the corner"
+file = "round.lu"
+within = "fn in_corner("
+edits = [["(if which % 2 == 0 then 0 else r)", "0"]]
+red = ["round.fill", "round.outline", "compose.cut"]
+
+[[plant]]
+name = "let a cut corner hide what lies under it"
+file = "compose.lu"
+within = "fn plan("
+edits = [["let done = split(mut steps, common(seen, q), hides", "let done = split(mut steps, common(seen, round.at), hides"]]
+red = ["compose.cut", "compose.cut_skips"]
+
+[[plant]]
+name = "keep the hole out of the plan"
+file = "compose.lu"
+within = "fn plan("
+edits = [["if !is_empty(layers[at].hole.at) {", "if false {"]]
+red = ["compose.cut", "compose.cut_skips"]
+
+[[plant]]
+name = "cut the hole wherever its shape is at all"
+file = "round.lu"
+within = "fn first_full("
+edits = [["== 255", "> 0"]]
+red = ["compose.cut", "compose.cut_skips"]
+
+[[plant]]
+name = "forget a layer's alpha at its corners"
+file = "compose.lu"
+within = "fn run("
+edits = [["s.alpha,\n                    from", "255,\n                    from"]]
+red = ["compose.cut"]
+
+[[plant]]
+name = "put a branch into the loop that draws through coverage"
+file = "rows/rows.lu"
+within = "fn over_through("
+gate = "vectors"
+edits = [["let p = scaled((src[i] | set_s) as wrapping[u32], all)", "if cov[i] == 7 then return\n            let p = scaled((src[i] | set_s) as wrapping[u32], all)"]]
+red = ["over_through:"]
+
+[[plant]]
+name = "make room for corners of any size"
+file = "round.lu"
+within = "fn shapes("
+edits = [["assert(largest >= 1 && largest <= WIDEST)", ""]]
+red = ["shapes.none", "shapes.large"]
