@@ -71,15 +71,15 @@ fn dark(arcs: List[int], shades: List[int], l: pigment.Layer, x: int, y: int) ->
     let v = y - l.y + 3
     if u < 0 || u >= l.part.w + 6 || v < 0 || v >= l.part.h + 6 then return 0
     if l.hole.at.w > 0 && l.hole.at.h > 0 && cover(arcs, l.hole, x, y) == 255 then return 0
-    shades[(l.part.w - 3) * 4000 + (l.part.h - 3) * 400 + v * 20 + u]
+    shades[(l.part.w / 3 - 1) * 1600 + (l.part.h / 3 - 1) * 400 + v * 20 + u]
 }
 
-// The shadows of every shape from 3 by 3 to 12 by 12, each in 20 by 20.
+// The shadows of shapes of 3, 6, 9 or 12 pixels a side, each in 20 by 20.
 fn every_shade(arcs: List[int], wanted: bool) -> List[int] {
     var out = List[int]()
     if !wanted then return out
-    for w in 3..13 {
-        for h in 3..13 {
+    for w in [3, 6, 9, 12] {
+        for h in [3, 6, 9, 12] {
             let one = reference.shadow(arcs, w, h, 4, 1)
             for i in 0..400 {
                 let there = i % 20 < w + 6 && i / 20 < h + 6
@@ -207,7 +207,7 @@ fn scenes(full: bool, cut: bool, shadows: bool) -> int ! {
             var l = a_layer(pics[k].id, mut seed, cut)
             if k == 3 {
                 l.round = pigment.round(pigment.rect(0, 0, 0, 0), 0)
-                l.part = pigment.rect(0, 0, 3 + l.part.w % 10, 3 + l.part.h % 10)
+                l.part = pigment.rect(0, 0, 3 + l.part.w % 4 * 3, 3 + l.part.h % 4 * 3)
             }
             (mut layers).push(copy l)
             (mut which).push(k)

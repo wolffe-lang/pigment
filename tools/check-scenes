@@ -62,18 +62,21 @@ def png(path, rows):
 
 
 def checked():
-    """What is wrong with the checked machine's run, or nothing."""
-    text = "".join(f"SCENE {f.stem}\n{f.read_text()}END\n" for f in sorted(STORED.glob("*.px"))) + "DONE scenes\n"
-    got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked"], cwd=WORK,
-                         capture_output=True, text=True, timeout=600)
-    lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
-    if not lines:
-        return "no record: " + errors(got.stderr)[-600:]
-    record = json.loads(lines[-1])
-    if record["verdict"] != "exit(0)":
-        return record["verdict"]
-    if record["stdout_sha256"] != hashlib.sha256(text.encode()).hexdigest():
-        return "it did not print the stored pictures"
+    """What is wrong with the checked machine's runs, or nothing. One run of everything is too long for it."""
+    for part in ("first", "last"):
+        files = [f for f in sorted(STORED.glob("*.px")) if (f.stem < "m") == (part == "first")]
+        text = "".join(f"SCENE {f.stem}\n{f.read_text()}END\n" for f in files) + "DONE scenes\n"
+        words = ["--argv-hex=" + x.encode().hex() for x in ("main", part)]
+        got = subprocess.run([(BIN / "wolf").resolve(), "conform-run", "main.lu", "--json", "--checked", *words], cwd=WORK,
+                             capture_output=True, text=True, timeout=600)
+        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+        if not lines:
+            return "no record: " + errors(got.stderr)[-600:]
+        record = json.loads(lines[-1])
+        if record["verdict"] != "exit(0)":
+            return f"{part} half: {record['verdict']} {record.get('x-unsupported-construct', '')}"
+        if record["stdout_sha256"] != hashlib.sha256(text.encode()).hexdigest():
+            return f"the {part} half did not print the stored pictures"
     return ""
 
 

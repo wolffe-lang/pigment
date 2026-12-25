@@ -444,24 +444,32 @@ fn layered(name: str, format: int) -> () ! {no_memory, bad_size, bad_format, unk
 }
 
 fn main() -> !int {
+    // In the order of their names, which tools/check-scenes counts on. It may
+    // ask for those before m, or for the others: one run of all of them is too
+    // long for the checked machine.
+    let args = env_args()
+    let part = if args.len > 0 then args[0] else "all"
     let f = pigment.console_font()?
-    // In the order of their names, which tools/check-scenes counts on.
-    blends("blends", pigment.BGRA)?
-    blends("blends_opaque", pigment.BGRX)?
-    copies("copies", pigment.BGRA)?
-    copies("copies_opaque", pigment.BGRX)?
-    desktops(f)?
-    fills()?
-    layered("layers", pigment.BGRA)?
-    layered("layers_opaque", pigment.BGRX)?
-    masks()?
-    moved()?
-    panel(f)?
-    rounds("rounds", pigment.BGRA)?
-    rounds("rounds_opaque", pigment.BGRX)?
-    tints("tints", pigment.BGRA)?
-    tints("tints_opaque", pigment.BGRX)?
-    words(f)?
+    if part != "last" {
+        blends("blends", pigment.BGRA)?
+        blends("blends_opaque", pigment.BGRX)?
+        copies("copies", pigment.BGRA)?
+        copies("copies_opaque", pigment.BGRX)?
+        desktops(f)?
+        fills()?
+        layered("layers", pigment.BGRA)?
+        layered("layers_opaque", pigment.BGRX)?
+    }
+    if part != "first" {
+        masks()?
+        moved()?
+        panel(f)?
+        rounds("rounds", pigment.BGRA)?
+        rounds("rounds_opaque", pigment.BGRX)?
+        tints("tints", pigment.BGRA)?
+        tints("tints_opaque", pigment.BGRX)?
+        words(f)?
+    }
     pigment.end_font(take f)
     print("DONE scenes")
     0
