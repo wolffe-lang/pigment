@@ -467,3 +467,76 @@ file = "shared.lu"
 within = "pub fn fetch("
 edits = [["assert(!s.writes)", ""]]
 red = ["fetch.from_window"]
+
+[[plant]]
+name = "move the ground a character stands on"
+file = "text.lu"
+within = "pub fn text("
+gate = "scenes"
+edits = [["f, ch as int) * CELL_H + c.y", "f, ch as int) * CELL_H"]]
+red = ["scenes.words"]
+
+[[plant]]
+name = "take a faded opaque picture for one with alpha"
+file = "draw.lu"
+within = "pub fn over("
+gate = "scenes"
+edits = [["alpha, from, set)", "alpha, 0, 0)"]]
+red = ["scenes.blends_opaque"]
+
+[[plant]]
+name = "move the rows of a picture down from the top"
+file = "draw.lu"
+within = "pub fn shift("
+gate = "scenes"
+edits = [["if dy > 0 then to.y + to.h - 1 - i else to.y + i", "to.y + i"]]
+red = ["scenes.moved"]
+
+[[plant]]
+name = "forget how far into a mask the part begins"
+file = "draw.lu"
+within = "pub fn stamp("
+gate = "scenes"
+edits = [["(f.y + i) * m.w + f.x", "i * m.w"]]
+red = ["scenes.masks"]
+
+[[plant]]
+name = "leave an outline open on the right"
+file = "draw.lu"
+within = "pub fn outline("
+gate = "scenes"
+edits = [["rect(right, middle, thick, tall)", "rect(right, middle, 0, tall)"]]
+red = ["scenes.fills", "scenes.desktop"]
+
+[[plant]]
+name = "cut a colour's alpha off instead of rounding"
+file = "color.lu"
+within = "fn times("
+gate = "scenes"
+edits = [["(part(v) * a * 2 + 255) / 510", "part(v) * a / 255"]]
+red = ["scenes.tints", "scenes.tints_opaque", "scenes.copies", "scenes.layers"]
+
+[[plant]]
+name = "leave a window where it was"
+file = "compose.lu"
+within = "fn apart_pieces("
+gate = "scenes"
+edits = [["for d in damage {", "for d in damage {\n        if out.len > 0 then break"]]
+red = ["scenes.desktop_moved", "scenes.layers", "scenes.layers_opaque"]
+
+[[plant]]
+name = "copy a picture from the start of its rows"
+file = "draw.lu"
+within = "pub fn blit("
+gate = "scenes"
+edits = [["src.px,\n            (f.y + i) * src.w + f.x", "src.px,\n            (f.y + i) * src.w"]]
+red = ["scenes.copies", "scenes.copies_opaque"]
+
+[[plant]]
+name = "fade one step too little on the checked machine"
+file = "rows/rows.lu"
+within = "fn scaled("
+gate = "scenes"
+engine = "checked"
+edits = [["(p >> 8 & 0x00ff00ff) * k + 0x00800080", "(p >> 8 & 0x00ff00ff) * k + 0x00000080"]]
+red = ["scenes on checked:"]

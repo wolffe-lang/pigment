@@ -51,7 +51,7 @@ def families(red):
 
 def gate(kind, engine, red=()):
     args = {"rows": ["tools/check-rows", "--quiet", "--engine", engine, *[y for x in families(red) for y in ("--family", x)]],
-            "vectors": ["tools/check-vectors"], "source": ["tools/check-source"], "font": ["tools/check-font"]}[kind]
+            "vectors": ["tools/check-vectors"], "source": ["tools/check-source"], "scenes": ["tools/check-scenes", "--engine", engine], "font": ["tools/check-font"]}[kind]
     got = subprocess.run([sys.executable, "-I", *args, "--tree", COPY], cwd=ROOT, capture_output=True, text=True)
     return got.returncode, got.stdout + got.stderr
 
