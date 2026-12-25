@@ -135,18 +135,21 @@ pub(pkg) fn blit8(mut d: Coverage, at: int, s: Coverage, from: int, n: int) {
 pub(pkg) fn shift(mut d: Pixels, at: int, from: int, n: int) {
     let da = pixels_at(d, at, n)
     let sa = pixels_at(d, from, n)
-    // # Safety: both ranges are checked (1). They may overlap, so the copy runs
-    // from the end that is not yet overwritten: a pixel is read before it is lost.
+    // # Safety: both ranges are checked (1). They may overlap, so one pointer
+    // serves both: with two, a read through one would forbid the write through
+    // the other. The copy runs from the end that is not yet overwritten.
     unsafe {
-        let dst = da as *u32
-        let src = sa as *u32
         if at > from {
+            let p = sa as *u32
+            let up = at - from
             for i in 0..n {
-                dst[n - 1 - i] = src[n - 1 - i]
+                p[up + n - 1 - i] = p[n - 1 - i]
             }
         } else {
+            let p = da as *u32
+            let down = from - at
             for i in 0..n {
-                dst[i] = src[i]
+                p[i] = p[down + i]
             }
         }
     }
