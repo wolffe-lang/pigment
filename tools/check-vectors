@@ -30,6 +30,8 @@ LOOPS = {
     "blit": ("rows.blit(mut d, 0, s, 0, n, 0xff000000)", 1, 4),
     "blit_swapped": ("rows.blit_swapped(mut d, 0, s, 0, n)", 1, 4),
     "blit8": ("rows.blit8(mut m, 0, o, 0, n)", 1, 16),
+    "put_out": ("rows.put_out(mut w, 0, s, 0, n, 0xff000000)", 1, 4),
+    "put_out_swapped": ("rows.put_out_swapped(mut w, 0, s, 0, n)", 1, 4),
     "shift": ("rows.shift(mut d, n, 5, n)", 1, 4),
     "over": ("rows.over(mut d, 0, s, 0, n, 0, 0)", 1, 4),
     "over_faded": ("rows.over_faded(mut d, 0, s, 0, n, n, 0, 0)", 1, 4),
@@ -45,10 +47,12 @@ fn main() -> !int {{
     var s = rows.pixels(n * 2)?
     var m = rows.coverage(n * 2)?
     var o = rows.coverage(n * 2)?
+    var w = rows.no_window()
     rows.put(mut s, 0, 1)
     rows.put8(mut o, 0, 1)
     {call}
     print("{{rows.peek(d, 0)}} {{rows.peek8(m, 0)}}")
+    rows.end_window(take w)
     0
 }}
 """
