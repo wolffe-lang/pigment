@@ -1,11 +1,199 @@
 //! Shadows of shapes with round corners. docs/PIXELS.md has the exact rule.
 
+use pigment.rows
+
+// The softest a shadow can be.
+const SOFTEST: int = 16
+
+// Places for shadows that are ready.
+const SHADES: int = 2
+
 /// How far past its shape a shadow of this softness reaches, in pixels.
 pub fn reach(soft: int) -> int {
-    if soft == 5 then 1 else 0
+    assert(soft >= 0 && soft <= SOFTEST)
+    3 * soft
+}
+
+// A shadow that is ready. The middle of a large one repeats, so it is kept for
+// a shape no larger than w by h, and only its upper half, since it mirrors.
+struct Shade {
+    radius: int,
+    soft: int,
+    w: int,
+    h: int,
+}
+
+// A line of pixels in one direction: they begin at `start` and end before
+// `end`, and show the kept ones from `from` on, or all of them the middle one.
+struct Run {
+    start: int,
+    end: int,
+    from: int,
+    middle: bool,
+}
+
+// The longest side a shadow is kept for. Longer ones have this one's middle
+// over and over: no pixel there is near enough to an end to tell.
+fn longest(radius: int, soft: int) -> int {
+    2 * (reach(soft) + radius) + 1
+}
+
+// The room one place needs: the upper half of the largest shadow.
+fn shade_size(largest: int) -> int {
+    let wide = longest(largest, SOFTEST) + 2 * reach(SOFTEST)
+    wide * (wide / 2 + 1)
+}
+
+// How a side of the shape shows its shadow, with `kept` pixels of it ready.
+fn runs(at: int, size: int, far: int, kept: int) -> List[Run] {
+    let start = plus(at, -far)
+    let end = plus(plus(at, size), far)
+    if size <= kept then return [Run { start: start, end: end, from: 0, middle: false }]
+    let half = (kept + 2 * far) / 2
+    let left = plus(start, half)
+    let right = plus(end, -half)
+    [
+        Run { start: start, end: left, from: 0, middle: false },
+        Run { start: left, end: right, from: half, middle: true },
+        Run { start: right, end: end, from: half + 1, middle: false },
+    ]
+}
+
+// Three running sums over a line, each of the 2 * soft + 1 numbers around.
+fn blurred(line: List[int], soft: int) -> List[int] {
+    var now = copy line
+    for _ in 0..3 {
+        var next = List[int]()
+        var sum: int = 0
+        for i in 0..smaller(soft, now.len) {
+            sum += now[i]
+        }
+        for i in 0..now.len {
+            if i + soft < now.len {
+                sum += now[i + soft]
+            }
+            (mut next).push(sum)
+            if i >= soft {
+                sum -= now[i - soft]
+            }
+        }
+        now = copy next
+    }
+    now
+}
+
+// Where the shadow of a shape begins, worked out now if no place holds it.
+fn shade_of(mut k: Shapes, radius: int, soft: int, w: int, h: int) -> int {
+    let size = shade_size(k.largest)
+    for i in 0..k.shades.len {
+        if k.shades[i].radius == radius &&
+            k.shades[i].soft == soft &&
+            k.shades[i].w == w &&
+            k.shades[i].h == h {
+            return i * size
+        }
+    }
+    let i = k.shade_turn
+    k.shade_turn = (i + 1) % SHADES
+    k.shades[i] = Shade { radius: radius, soft: soft, w: w, h: h }
+    let far = reach(soft)
+    let wide = w + 2 * far
+    // Across: one line for each row of the corner, and one for all the rest.
+    let arc = if radius > 0 then corner(mut k, radius, 0) else 0
+    var across = List[List[int]]()
+    for y in 0..=radius {
+        var line = List[int]()
+        for x in 0..wide {
+            let n = x - far
+            let m = if n < 0 || n >= w {
+                0
+            } else if y == radius || n >= radius && n < w - radius {
+                255
+            } else {
+                let c = if n < radius then n else n - w + 2 * radius
+                rows.peek8(k.cov, arc + y * 2 * radius + c)
+            }
+            (mut line).push(m)
+        }
+        (mut across).push(blurred(line, soft))
+    }
+    // Then down, for the left half; the right one mirrors it.
+    let side = 2 * soft + 1
+    let whole = side * side * side * side * side * side
+    let tall = h + 2 * far
+    for x in 0..(wide + 1) / 2 {
+        var line = List[int]()
+        for y in 0..tall {
+            let n = y - far
+            let from_edge = smaller(n, h - 1 - n)
+            (mut line).push(if from_edge < 0 then 0 else across[smaller(from_edge, radius)][x])
+        }
+        let down = blurred(line, soft)
+        for y in 0..(tall + 1) / 2 {
+            let m = (2 * down[y] + whole) / (2 * whole)
+            rows.put8(mut k.shade_cov, i * size + y * wide + x, m)
+            rows.put8(mut k.shade_cov, i * size + y * wide + wide - 1 - x, m)
+        }
+    }
+    i * size
+}
+
+// Blend the shadow of a shape over the part `p` of the bitmap, which must lie
+// inside it. `word` is the colour, already faded.
+fn shade_part(mut dst: Bitmap, p: Rect, mut k: Shapes, s: Round, soft: int, word: int) {
+    let radius = radius_of(s, k.largest)
+    let far = reach(soft)
+    let w = smaller(s.at.w, longest(radius, soft))
+    let h = smaller(s.at.h, longest(radius, soft))
+    let place = shade_of(mut k, radius, soft, w, h)
+    let wide = w + 2 * far
+    let tall = h + 2 * far
+    let across = runs(s.at.x, s.at.w, far, w)
+    let set = top_byte(dst)
+    for d in runs(s.at.y, s.at.h, far, h) {
+        for y in larger(d.start, p.y)..smaller(d.end, p.y + p.h) {
+            let row = if d.middle then d.from else d.from + y - d.start
+            let line = place + smaller(row, tall - 1 - row) * wide
+            for i in 0..across.len {
+                let x = larger(across[i].start, p.x)
+                let n = smaller(across[i].end, p.x + p.w) - x
+                if n <= 0 {
+                    continue
+                }
+                let at = y * dst.w + x
+                if across[i].middle {
+                    let m = rows.peek8(k.shade_cov, line + across[i].from)
+                    rows.tint(mut dst.px, at, n, faded(word, m) as u32, set)
+                } else {
+                    let from = line + across[i].from + x - across[i].start
+                    rows.stamp(mut dst.px, at, k.shade_cov, from, n, word as u32, set)
+                }
+            }
+        }
+    }
+}
+
+// All that the shadow of a shape touches.
+fn shade_bounds(at: Rect, soft: int) -> Rect {
+    if is_empty(at) then return rect(0, 0, 0, 0)
+    let far = reach(soft)
+    let x = plus(at.x, -far)
+    let y = plus(at.y, -far)
+    rect(x, y, plus(at.w, 2 * far), plus(at.h, 2 * far))
 }
 
 /// Blend the shadow of a shape: its coverage, blurred. `soft` is 0 to 16.
 /// Nothing is drawn on the pixels `hole` covers fully; an empty hole is none.
-#[allow(w1002)]
-pub fn shade(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, soft: int, hole: Round, c: Color) {}
+pub fn shade(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, soft: int, hole: Round, c: Color) {
+    let here = landed_shape(a, s)
+    var parts = [meet(shade_bounds(here.at, soft), a.clip)]
+    if is_empty(parts[0]) then return
+    if !is_empty(hole.at) {
+        for q in solid_parts(mut k, landed_shape(a, hole)) {
+            parts = all_without(parts, q)
+        }
+    }
+    for i in 0..parts.len {
+        shade_part(mut dst, parts[i], mut k, here, soft, c.word)
+    }
+}

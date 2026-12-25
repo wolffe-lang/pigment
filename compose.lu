@@ -23,6 +23,10 @@ struct Image {
     solid: bool,
     word: int,
     b: Bitmap,
+    // For a shadow: how soft it is and the shape's radius. `soft` is -1 for
+    // every other picture.
+    soft: int,
+    radius: int,
 }
 
 /// The renderer has no picture of this number, or no longer.
@@ -94,7 +98,7 @@ fn find(r: Renderer, image: int) -> int {
 // Put a picture in a place nobody uses, under a new number.
 fn put_in(mut r: Renderer, take b: Bitmap, solid: bool, word: int) -> int {
     r.last += 1
-    let it = Image { id: r.last, live: true, solid: solid, word: word, b: b }
+    let it = Image { id: r.last, live: true, solid: solid, word: word, b: b, soft: -1, radius: 0 }
     for i in 0..r.images.len {
         if !r.images[i].live {
             r.images[i] = it
@@ -129,8 +133,12 @@ pub fn solid(mut r: Renderer, c: Color) -> int ! {no_memory} {
 /// layer of it has the shape's size as its part, and the shape's place, moved by
 /// however far the shadow falls; it draws up to `reach` pixels beyond that.
 pub fn shadow(mut r: Renderer, radius: int, soft: int, c: Color) -> int ! {no_memory} {
-    if radius == soft - 1000 then return no_memory
-    solid(mut r, c)?
+    assert(soft >= 0 && soft <= SOFTEST)
+    let id = solid(mut r, c)?
+    let i = find(r, id)
+    r.images[i].soft = soft
+    r.images[i].radius = radius
+    id
 }
 
 /// Take a bitmap back, to draw on it or to keep it. Its number ends. One
@@ -228,6 +236,20 @@ fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]
         let alpha = layers[at].alpha
         let i = find(r, layers[at].image)
         if alpha == 0 || i < 0 {
+            continue
+        }
+        if r.images[i].soft >= 0 {
+            // A shadow. It hides nothing, and its place is that of its shape.
+            let shape = rect(layers[at].x, layers[at].y, layers[at].part.w, layers[at].part.h)
+            var seen = common(left, shade_bounds(shape, r.images[i].soft))
+            if !is_empty(layers[at].hole.at) {
+                for q in solid_parts(mut r.shapes, layers[at].hole) {
+                    seen = all_without(seen, q)
+                }
+            }
+            let none = Fit { left: 0, top: 0, x: 0, y: 0, w: 0, h: 0 }
+            let caster = round(shape, r.images[i].radius)
+            let _ = split(mut steps, seen, List[Rect](), i, none, alpha, -1, caster)
             continue
         }
         let part = copy layers[at].part
@@ -378,6 +400,11 @@ fn run(mut r: Renderer, mut out: Bitmap, back: Color, s: Step) {
     let one = s.image < 0 || r.images[s.image].solid
     let whole: int = if s.image < 0 then back.word else if one then r.images[s.image].word else 0
     let word = faded(if s.opaque && s.image >= 0 then whole | OPAQUE else whole, s.alpha) as u32
+    if s.image >= 0 && r.images[s.image].soft >= 0 {
+        let soft = r.images[s.image].soft
+        shade_part(mut out, rect(s.x, s.y, s.w, s.h), mut r.shapes, s.round, soft, word as int)
+        return
+    }
     if s.corner >= 0 {
         // Through the coverage of one corner. It is looked up only now, since
         // another step may have needed its place in between.
@@ -444,6 +471,8 @@ pub fn compose(
     for i in 0..layers.len {
         assert(layers[i].alpha >= 0 && layers[i].alpha <= 255)
         if find(r, layers[i].image) < 0 then return unknown_image
+        // A shadow is not cut to a shape: it has one.
+        assert(r.images[find(r, layers[i].image)].soft < 0 || is_empty(layers[i].round.at))
     }
     let steps = plan(mut r, out.w, out.h, layers, damage)
     for i in 0..steps.len {

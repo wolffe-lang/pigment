@@ -93,6 +93,10 @@ pub struct Shapes {
     radius: List[int],
     thick: List[int],
     turn: int,
+    // Shadows likewise: see shadow.lu.
+    shade_cov: rows.Coverage,
+    shades: List[Shade],
+    shade_turn: int,
 }
 
 /// Room for corners of a radius up to `largest`, 1 to 128 pixels. A larger one
@@ -106,12 +110,30 @@ pub fn shapes(largest: int) -> Shapes ! {no_memory} {
         (mut radius).push(0)
         (mut thick).push(0)
     }
-    Shapes { cov: cov, largest: largest, radius: radius, thick: thick, turn: 0 }
+    let shade_cov = rows.coverage(SHADES * shade_size(largest)) else {
+        rows.end_coverage(take cov)
+        return no_memory
+    }
+    var shades = List[Shade]()
+    for _ in 0..SHADES {
+        (mut shades).push(Shade { radius: -1, soft: 0, w: 0, h: 0 })
+    }
+    Shapes {
+        cov: cov,
+        largest: largest,
+        radius: radius,
+        thick: thick,
+        turn: 0,
+        shade_cov: shade_cov,
+        shades: shades,
+        shade_turn: 0,
+    }
 }
 
 /// Give the room back.
 pub fn end_shapes(take k: Shapes) {
     rows.end_coverage(take k.cov)
+    rows.end_coverage(take k.shade_cov)
 }
 
 // Where the corner of a radius begins, worked out now if no place holds it.
