@@ -355,25 +355,25 @@ fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     let low = pigment.layer(full, part, 0, 0)
     let see = pigment.layer(clear, part, 0, 0)
     // Nothing but background; then a picture hides 200 of its pixels.
-    check.same(mut row, pigment.planned(r, 100, 50, List[pigment.Layer](), all), 5000, 0, 0)
-    check.same(mut row, pigment.planned(r, 100, 50, [copy low], all), 5000, 1, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, List[pigment.Layer](), all), 5000, 0, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy low], all), 5000, 1, 0)
     // One that can be seen through hides nothing.
-    check.same(mut row, pigment.planned(r, 100, 50, [copy see], all), 5200, 2, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy see], all), 5200, 2, 0)
     // Hidden wholly, and hidden in half.
-    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy low], all), 5000, 3, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy see, copy low], all), 5000, 3, 0)
     let half = pigment.layer(full, part, 10, 0)
-    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy half], all), 5100, 4, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy see, copy half], all), 5100, 4, 0)
     // Only its opaque rectangle hides what is under it.
     var some = copy see
     (mut some.opaque).push(pigment.rect(5, 5, 10, 5))
-    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5150, 5, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy some], all), 5150, 5, 0)
     // Faded, it hides nothing, whatever it says; at 0 it is not there.
     some.alpha = 254
-    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5200, 6, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy some], all), 5200, 6, 0)
     some.alpha = 0
-    check.same(mut row, pigment.planned(r, 100, 50, [copy some], all), 5000, 7, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy some], all), 5000, 7, 0)
     let sheet = pigment.layer(colour, pigment.rect(0, 0, 100, 50), 0, 0)
-    check.same(mut row, pigment.planned(r, 100, 50, [copy see, copy sheet], all), 5000, 8, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy see, copy sheet], all), 5000, 8, 0)
     // Damage given twice is drawn once, and only damage is drawn.
     let twice = [
         pigment.rect(0, 0, 10, 10),
@@ -381,7 +381,7 @@ fn skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
         pigment.rect(0, 0, 10, 10),
         pigment.rect(95, 45, 50, 50),
     ]
-    check.same(mut row, pigment.planned(r, 100, 50, List[pigment.Layer](), twice), 200, 9, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, List[pigment.Layer](), twice), 200, 9, 0)
     pigment.end_renderer(take r)
     check.close(row)
 }
@@ -405,19 +405,19 @@ fn cut_skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     let shape = pigment.round(pigment.rect(10, 10, 20, 12), 5)
     var window = pigment.layer(full, pigment.rect(0, 0, 20, 12), 10, 10)
     window.round = copy shape
-    check.same(mut row, pigment.planned(r, 100, 50, [copy window], all), 5000 + clear, 0, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy window], all), 5000 + clear, 0, 0)
     // A border under it: 24 by 16 with square corners, less what the window covers.
     var border = pigment.layer(colour, pigment.rect(0, 0, 24, 16), 8, 8)
     border.hole = copy shape
     check.same(
         mut row,
-        pigment.planned(r, 100, 50, [copy border, copy window], all),
+        pigment.planned(mut r, 100, 50, [copy border, copy window], all),
         5000 + clear,
         1,
         0,
     )
     // By itself the border leaves the background showing in the hole.
-    check.same(mut row, pigment.planned(r, 100, 50, [copy border], all), 5000, 2, 0)
+    check.same(mut row, pigment.planned(mut r, 100, 50, [copy border], all), 5000, 2, 0)
     pigment.end_renderer(take r)
     check.close(row)
 }

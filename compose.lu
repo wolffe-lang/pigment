@@ -13,6 +13,7 @@ pub struct Renderer {
     images: List[Image],
     last: int,
     room: Reader,
+    shapes: Shapes,
 }
 
 // One picture, or one colour of any size.
@@ -60,10 +61,14 @@ pub fn renderer() -> Renderer ! {no_memory} {
 
 // For tests: a renderer that fetches through this many pixels of room. The
 // checked machine of wolf 0.2.48 cannot follow a block of more than 64 KiB.
-#[allow(w1002)]
+// `largest` is for the corners' room, likewise.
 pub(pkg) fn renderer_of(room: int, largest: int) -> Renderer ! {no_memory} {
     let room = reader_of(room)?
-    Renderer { images: List[Image](), last: 0, room: room }
+    let shapes = shapes(largest) else {
+        end_reader(take room)
+        return no_memory
+    }
+    Renderer { images: List[Image](), last: 0, room: room, shapes: shapes }
 }
 
 /// End the renderer and every picture it still has.
@@ -74,6 +79,7 @@ pub fn end_renderer(take r: Renderer) {
             end_bitmap(take b)
         }
     }
+    end_shapes(take r.shapes)
     end_reader(take r.room)
 }
 
@@ -182,6 +188,9 @@ struct Step {
     sy: int,
     alpha: int,
     opaque: bool,
+    // Which corner square of `round` this lies in, and is drawn through; or -1.
+    corner: int,
+    round: Round,
 }
 
 // The damage inside the output, in rectangles that share no pixel.
@@ -202,7 +211,7 @@ fn apart_pieces(damage: List[Rect], w: int, h: int) -> List[Rect] {
 }
 
 // Every step, the top one first. `left` is what no opaque pixel covers yet.
-fn plan(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> List[Step] {
+fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> List[Step] {
     var steps = List[Step]()
     var left = apart_pieces(damage, w, h)
     let screen = Area { left: 0, top: 0, clip: rect(0, 0, w, h) }
@@ -248,20 +257,36 @@ fn plan(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) ->
                 (mut seen).push(copy m)
             }
         }
-        for o in hides {
-            for q in seen {
-                let m = meet(q, o)
-                if !is_empty(m) {
-                    (mut steps).push(step_of(i, m, f, alpha, true))
-                }
-            }
-            seen = all_without(seen, o)
-            if alpha == 255 {
-                left = all_without(left, o)
+        if !is_empty(layers[at].hole.at) {
+            for q in solid_parts(mut r.shapes, layers[at].hole) {
+                seen = all_without(seen, q)
             }
         }
-        for q in seen {
-            (mut steps).push(step_of(i, q, f, alpha, false))
+        let round = copy layers[at].round
+        if is_empty(round.at) {
+            let done = split(mut steps, seen, hides, i, f, alpha, -1, round)
+            if alpha == 255 {
+                for o in done {
+                    left = all_without(left, o)
+                }
+            }
+            continue
+        }
+        // The pixels the shape covers fully are drawn like any others, and
+        // only they can hide what is below.
+        var rest = copy seen
+        for q in solid_parts(mut r.shapes, round) {
+            let done = split(mut steps, common(seen, q), hides, i, f, alpha, -1, round)
+            rest = all_without(rest, q)
+            if alpha == 255 {
+                for o in done {
+                    left = all_without(left, o)
+                }
+            }
+        }
+        let squares = corners_of(round.at, radius_of(round, r.shapes.largest))
+        for n in 0..squares.len {
+            let _ = split(mut steps, common(rest, squares[n]), hides, i, f, alpha, n, round)
         }
     }
     for q in left {
@@ -275,13 +300,54 @@ fn plan(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) ->
             sy: 0,
             alpha: 255,
             opaque: true,
+            corner: -1,
+            round: round(rect(0, 0, 0, 0), 0),
         })
     }
     steps
 }
 
+// What each of the rectangles shares with b.
+fn common(from: List[Rect], b: Rect) -> List[Rect] {
+    var out = List[Rect]()
+    for a in from {
+        let m = meet(a, b)
+        if !is_empty(m) {
+            (mut out).push(copy m)
+        }
+    }
+    out
+}
+
+// Add the steps for these parts of a layer, those inside `hides` to be read as
+// opaque. The answer is the parts that are.
+fn split(
+    mut steps: List[Step],
+    parts: List[Rect],
+    hides: List[Rect],
+    i: int,
+    f: Fit,
+    alpha: int,
+    corner: int,
+    round: Round,
+) -> List[Rect] {
+    var done = List[Rect]()
+    var seen = copy parts
+    for o in hides {
+        for m in common(seen, o) {
+            (mut steps).push(step_of(i, m, f, alpha, true, corner, round))
+            (mut done).push(copy m)
+        }
+        seen = all_without(seen, o)
+    }
+    for q in seen {
+        (mut steps).push(step_of(i, q, f, alpha, false, corner, round))
+    }
+    done
+}
+
 // The step for the part m of a layer that lands as f says.
-fn step_of(i: int, m: Rect, f: Fit, alpha: int, opaque: bool) -> Step {
+fn step_of(i: int, m: Rect, f: Fit, alpha: int, opaque: bool, corner: int, round: Round) -> Step {
     Step {
         image: i,
         x: m.x,
@@ -292,16 +358,46 @@ fn step_of(i: int, m: Rect, f: Fit, alpha: int, opaque: bool) -> Step {
         sy: f.y + m.y - f.top,
         alpha: alpha,
         opaque: opaque,
+        corner: corner,
+        round: copy round,
     }
 }
 
 // Draw one step.
-fn run(r: Renderer, mut out: Bitmap, back: Color, s: Step) {
+fn run(mut r: Renderer, mut out: Bitmap, back: Color, s: Step) {
     let set = top_byte(out)
     let from = if s.opaque then OPAQUE as u32 else 0
     let one = s.image < 0 || r.images[s.image].solid
     let whole: int = if s.image < 0 then back.word else if one then r.images[s.image].word else 0
     let word = faded(if s.opaque && s.image >= 0 then whole | OPAQUE else whole, s.alpha) as u32
+    if s.corner >= 0 {
+        // Through the coverage of one corner. It is looked up only now, since
+        // another step may have needed its place in between.
+        let radius = radius_of(s.round, r.shapes.largest)
+        let place = corner(mut r.shapes, radius, 0)
+        let square = copy corners_of(s.round.at, radius)[s.corner]
+        for i in 0..s.h {
+            let at = (s.y + i) * out.w + s.x
+            let mask = in_corner(place, radius, s.corner, s.x - square.x, s.y + i - square.y)
+            if one {
+                rows.stamp(mut out.px, at, r.shapes.cov, mask, s.w, word, set)
+            } else {
+                rows.over_through(
+                    mut out.px,
+                    at,
+                    r.images[s.image].b.px,
+                    (s.sy + i) * r.images[s.image].b.w + s.sx,
+                    r.shapes.cov,
+                    mask,
+                    s.w,
+                    s.alpha,
+                    from,
+                    set,
+                )
+            }
+        }
+        return
+    }
     for i in 0..s.h {
         let at = (s.y + i) * out.w + s.x
         if one {
@@ -341,16 +437,22 @@ pub fn compose(
         assert(layers[i].alpha >= 0 && layers[i].alpha <= 255)
         if find(r, layers[i].image) < 0 then return unknown_image
     }
-    let steps = plan(r, out.w, out.h, layers, damage)
+    let steps = plan(mut r, out.w, out.h, layers, damage)
     for i in 0..steps.len {
-        run(r, mut out, back, steps[steps.len - 1 - i])
+        run(mut r, mut out, back, steps[steps.len - 1 - i])
     }
 }
 
 // For tests: how many pixels a compose would draw, one drawn twice counting twice.
-pub(pkg) fn planned(r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]) -> int {
+pub(pkg) fn planned(
+    mut r: Renderer,
+    w: int,
+    h: int,
+    layers: List[Layer],
+    damage: List[Rect],
+) -> int {
     var n: int = 0
-    for s in plan(r, w, h, layers, damage) {
+    for s in plan(mut r, w, h, layers, damage) {
         n += s.w * s.h
     }
     n

@@ -257,6 +257,42 @@ pub(pkg) fn tint(mut d: Pixels, at: int, n: int, word: u32, set_d: u32) {
     }
 }
 
+/// Source scaled by k (0 to 255) and then by n bytes of coverage, over
+/// destination.
+#[allow(w1002)]
+pub(pkg) fn over_through(
+    mut d: Pixels,
+    at: int,
+    s: Pixels,
+    from: int,
+    m: Coverage,
+    mask: int,
+    n: int,
+    k: int,
+    set_s: u32,
+    set_d: u32,
+) {
+    let da = pixels_at(d, at, n)
+    let sa = pixels_at(s, from, n)
+    let ma = coverage_at(m, mask, n)
+    apart(da, n * 4, sa, n * 4)
+    apart(da, n * 4, ma, n)
+    assert(k >= 0 && k <= 255)
+    let all = k as wrapping[u32]
+    // # Safety: the three ranges are checked (1), and the one written shares
+    // nothing with the two that are read (2).
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        let cov = ma as *u8
+        for i in 0..n {
+            let p = scaled((src[i] | set_s) as wrapping[u32], all)
+            let q = scaled(p, cov[i] as wrapping[u32])
+            dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+        }
+    }
+}
+
 /// One pixel value through n bytes of coverage, over destination.
 #[allow(w1002)]
 pub(pkg) fn stamp(mut d: Pixels, at: int, m: Coverage, from: int, n: int, word: u32, set_d: u32) {

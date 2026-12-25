@@ -18,22 +18,98 @@ pub fn round(at: Rect, radius: int) -> Round {
     Round { at: copy at, radius: radius }
 }
 
+// The radius a shape has in the end.
+fn radius_of(s: Round, largest: int) -> int {
+    if is_empty(s.at) || s.radius <= 0 then return 0
+    smaller(smaller(s.radius, largest), smaller(s.at.w / 2, s.at.h / 2))
+}
+
+// The value of n samples of the 65536 a pixel has.
+fn of_samples(n: int) -> int {
+    (510 * n + 65536) / 131072
+}
+
 /// How much of a pixel the shape covers, 0 to 255.
 pub fn covered(s: Round, x: int, y: int) -> int {
-    if s.radius == x * 1000 + y then 1 else 0
+    if !contains(s.at, x, y) then return 0
+    let r = radius_of(s, WIDEST)
+    let squares = corners_of(s.at, r)
+    for i in 0..squares.len {
+        if contains(squares[i], x, y) {
+            // Counted away from the arc's centre.
+            let across = if i % 2 == 0 then squares[i].x + r - 1 - x else x - squares[i].x
+            let up = if i < 2 then squares[i].y + r - 1 - y else y - squares[i].y
+            var n: int = 0
+            for k in 0..256 {
+                n += samples(r, up * 256 + k, across)
+            }
+            return of_samples(n)
+        }
+    }
+    255
 }
+
+// The squares that hold the four arcs: top left, top right, bottom left, bottom
+// right. None if the corners are square.
+fn corners_of(at: Rect, r: int) -> List[Rect] {
+    if r == 0 then return List[Rect]()
+    let right = plus(at.x, at.w - r)
+    let bottom = plus(at.y, at.h - r)
+    [
+        rect(at.x, at.y, r, r),
+        rect(right, at.y, r, r),
+        rect(at.x, bottom, r, r),
+        rect(right, bottom, r, r),
+    ]
+}
+
+// How many of the 256 samples a line has in the pixel `across` from the centre
+// are inside, for the line-th line above it: found by halving.
+fn samples(r: int, line: int, across: int) -> int {
+    let far = 512 * r * (512 * r) - (2 * line + 1) * (2 * line + 1)
+    var low: int = 0
+    var high: int = 256
+    while low < high {
+        let middle = (low + high) / 2
+        let d = 512 * across + 2 * middle + 1
+        if d * d <= far {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    low
+}
+
+// Places for corners that are ready.
+const PLACES: int = 4
 
 /// Corners ready to draw with, and the room to keep them in. Make it once and
 /// keep it; a corner is worked out when it is first needed.
 pub struct Shapes {
+    // Each place holds the rows of a top left corner, each followed by itself
+    // mirrored: 2 * radius bytes a row, the top row first.
     cov: rows.Coverage,
+    largest: int,
+    // What each place holds: a radius, and how thick the frame is or 0 for all
+    // of the shape. A radius of 0 is an empty place.
+    radius: List[int],
+    thick: List[int],
+    turn: int,
 }
 
 /// Room for corners of a radius up to `largest`, 1 to 128 pixels. A larger one
 /// is then drawn as `largest`.
 pub fn shapes(largest: int) -> Shapes ! {no_memory} {
-    let cov = rows.coverage(largest)?
-    Shapes { cov: cov }
+    assert(largest >= 1 && largest <= WIDEST)
+    let cov = rows.coverage(PLACES * 2 * largest * largest)?
+    var radius = List[int]()
+    var thick = List[int]()
+    for _ in 0..PLACES {
+        (mut radius).push(0)
+        (mut thick).push(0)
+    }
+    Shapes { cov: cov, largest: largest, radius: radius, thick: thick, turn: 0 }
 }
 
 /// Give the room back.
@@ -41,10 +117,177 @@ pub fn end_shapes(take k: Shapes) {
     rows.end_coverage(take k.cov)
 }
 
+// Where the corner of a radius begins, worked out now if no place holds it.
+// `thick` below the radius asks for the frame's corner; 0 for the shape's.
+fn corner(mut k: Shapes, r: int, thick: int) -> int {
+    let size = 2 * k.largest * k.largest
+    for i in 0..PLACES {
+        if k.radius[i] == r && k.thick[i] == thick then return i * size
+    }
+    // The places are used in turn, so the one filled longest ago goes.
+    let i = k.turn
+    k.turn = (i + 1) % PLACES
+    k.radius[i] = r
+    k.thick[i] = thick
+    let from = i * size
+    for v in 0..2 * r * r {
+        rows.put8(mut k.cov, from + v, 0)
+    }
+    add_arc(mut k, from, r, r, 1)
+    if thick > 0 && thick < r {
+        add_arc(mut k, from, r, r - thick, -1)
+    }
+    from
+}
+
+// Add the coverage of an arc of radius r to a corner of radius `outer` with the
+// same centre, or with a sign of -1 take it away.
+fn add_arc(mut k: Shapes, from: int, outer: int, r: int, sign: int) {
+    // How far along the line the samples are inside. It only ever falls from
+    // one line to the next, so no root is needed.
+    var edge = 256 * r
+    let far = 512 * r * (512 * r)
+    for up in 0..r {
+        // For each pixel: samples in lines that end in it, and lines that do.
+        var part = List[int]()
+        var ends = List[int]()
+        for _ in 0..=r {
+            (mut part).push(0)
+            (mut ends).push(0)
+        }
+        for line in up * 256..up * 256 + 256 {
+            let d = 2 * line + 1
+            while edge > 0 && (2 * edge - 1) * (2 * edge - 1) + d * d > far {
+                edge -= 1
+            }
+            part[edge / 256] += edge % 256
+            ends[edge / 256] += 1
+        }
+        // Every line that ends further out covers the pixel whole.
+        var beyond: int = ends[r]
+        for n in 0..r {
+            let across = r - 1 - n
+            let m = of_samples(beyond * 256 + part[across]) * sign
+            beyond += ends[across]
+            let row = from + (outer - 1 - up) * 2 * outer
+            for at in [row + outer - 1 - across, row + outer + across] {
+                rows.put8(mut k.cov, at, rows.peek8(k.cov, at) + m)
+            }
+        }
+    }
+}
+
+// Where the coverage of pixel x, y of a corner square is: `which` counts as
+// corners_of does, x and y from the square's own corner.
+fn in_corner(from: int, r: int, which: int, x: int, y: int) -> int {
+    let row = if which < 2 then y else r - 1 - y
+    from + row * 2 * r + x + (if which % 2 == 0 then 0 else r)
+}
+
+// The shape, in the bitmap's pixels.
+fn landed_shape(a: Area, s: Round) -> Round {
+    round(rect(plus(a.left, s.at.x), plus(a.top, s.at.y), s.at.w, s.at.h), s.radius)
+}
+
+// Blend a colour over the part of each corner square that the area allows.
+fn stamp_corners(mut dst: Bitmap, a: Area, k: Shapes, at: Rect, from: int, r: int, c: Color) {
+    let set = top_byte(dst)
+    let squares = corners_of(at, r)
+    for i in 0..squares.len {
+        let p = meet(squares[i], a.clip)
+        for y in p.y..p.y + p.h {
+            rows.stamp(
+                mut dst.px,
+                y * dst.w + p.x,
+                k.cov,
+                in_corner(from, r, i, p.x - squares[i].x, y - squares[i].y),
+                p.w,
+                c.word as u32,
+                set,
+            )
+        }
+    }
+}
+
+// Blend a colour over rectangles of the bitmap's own pixels.
+fn tint_all(mut dst: Bitmap, a: Area, all: List[Rect], c: Color) {
+    let plain = Area { left: 0, top: 0, clip: copy a.clip }
+    for i in 0..all.len {
+        tint(mut dst, plain, all[i], c)
+    }
+}
+
 /// Blend a colour over the shape.
-#[allow(w1002)]
-pub fn fill_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, c: Color) {}
+pub fn fill_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, c: Color) {
+    let here = landed_shape(a, s)
+    if is_empty(meet(here.at, a.clip)) then return
+    let r = radius_of(here, k.largest)
+    var full = [copy here.at]
+    if r > 0 {
+        full = [
+            rect(plus(here.at.x, r), here.at.y, here.at.w - r * 2, r),
+            rect(here.at.x, plus(here.at.y, r), here.at.w, here.at.h - r * 2),
+            rect(plus(here.at.x, r), plus(here.at.y, here.at.h - r), here.at.w - r * 2, r),
+        ]
+        let from = corner(mut k, r, 0)
+        stamp_corners(mut dst, a, k, here.at, from, r, c)
+    }
+    tint_all(mut dst, a, full, c)
+}
 
 /// Blend a colour over a frame `thick` pixels wide just inside the shape.
-#[allow(w1002)]
-pub fn outline_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, thick: int, c: Color) {}
+pub fn outline_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, thick: int, c: Color) {
+    let here = landed_shape(a, s)
+    if thick <= 0 || is_empty(meet(here.at, a.clip)) then return
+    if thick >= here.at.w - thick || thick >= here.at.h - thick {
+        fill_round(mut dst, a, mut k, s, c)
+        return
+    }
+    let r = radius_of(here, k.largest)
+    let inner = rect(
+        plus(here.at.x, thick),
+        plus(here.at.y, thick),
+        here.at.w - thick * 2,
+        here.at.h - thick * 2,
+    )
+    var full = List[Rect]()
+    without(mut full, here.at, inner)
+    if r > 0 {
+        for q in corners_of(here.at, r) {
+            full = all_without(full, q)
+        }
+        let from = corner(mut k, r, if thick < r then thick else 0)
+        stamp_corners(mut dst, a, k, here.at, from, r, c)
+    }
+    tint_all(mut dst, a, full, c)
+}
+
+// The rectangles that hold exactly the pixels a shape covers fully.
+fn solid_parts(mut k: Shapes, s: Round) -> List[Rect] {
+    let r = radius_of(s, k.largest)
+    if r == 0 then return [copy s.at]
+    var out = [rect(s.at.x, plus(s.at.y, r), s.at.w, s.at.h - r * 2)]
+    let from = corner(mut k, r, 0)
+    var y: int = 0
+    while y < r {
+        let inset = first_full(k, from, r, y)
+        var h: int = 1
+        while y + h < r && first_full(k, from, r, y + h) == inset {
+            h += 1
+        }
+        let x = plus(s.at.x, inset)
+        let w = s.at.w - inset * 2
+        (mut out).push(rect(x, plus(s.at.y, y), w, h))
+        (mut out).push(rect(x, plus(s.at.y, s.at.h - y - h), w, h))
+        y += h
+    }
+    out
+}
+
+// The first pixel of a corner's row that is covered fully, or the radius.
+fn first_full(k: Shapes, from: int, r: int, y: int) -> int {
+    for x in 0..r {
+        if rows.peek8(k.cov, from + y * 2 * r + x) == 255 then return x
+    }
+    r
+}

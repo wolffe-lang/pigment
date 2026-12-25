@@ -35,6 +35,7 @@ LOOPS = {
     "shift": ("rows.shift(mut d, n, 5, n)", 1, 4),
     "over": ("rows.over(mut d, 0, s, 0, n, 0, 0)", 1, 4),
     "over_faded": ("rows.over_faded(mut d, 0, s, 0, n, n, 0, 0)", 1, 4),
+    "over_through": ("rows.over_through(mut d, 0, s, 0, m, 0, n, n, 0, 0)", 1, 4),
     "tint": ("rows.tint(mut d, 0, n, 0x80402010, 0)", 1, 4),
     "stamp": ("rows.stamp(mut d, 0, m, 0, n, 0xff402010, 0)", 1, 4),
 }
