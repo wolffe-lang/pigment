@@ -45,6 +45,14 @@ Elsewhere it is 0 or 255. The radius used is the least of the one given, half th
 An outline's coverage is that of the shape less that of the shape inside it, which is moved in by the thickness on every
 side and has a radius smaller by the thickness, or none.
 
+**Shadows.** A softness of s, 0 to 16, blurs with K: a box of b = 2s + 1 ones convolved with itself three times, which is
+whole numbers with the sum b^3. With M the coverage of the shape, 0 outside it, the shadow's coverage is
+
+    S(x, y) = floor((2 * T + b^6) / (2 * b^6)),   T = the sum over i, j of M(x + i, y + j) * K(i) * K(j)
+
+It is rounded once, at the end, and reaches 3s pixels past the shape. Its colour is scaled by the layer's alpha, then by
+S. A hole works as it does for layers.
+
 **Layers.** A layer's pixel is first read as opaque where that was asked for, then scaled by the layer's alpha, then by
 the coverage of the shape it is cut to, and then put over what is there. Where its hole covers a pixel fully (255) the
 layer is not drawn; where the hole covers it in part, it is drawn as if there were no hole.

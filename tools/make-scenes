@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coverage import covered  # noqa: E402
+from coverage import covered, shaded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "tests" / "scenes"
@@ -147,6 +147,13 @@ class Area:
         for i, j in cells(shape[:4]):
             self.tint((i, j, 1, 1), scaled(c, covered(shape, (i, j))))
 
+    def shade(self, shape, soft, hole, c):
+        x, y, w, h, _ = shape
+        far = 3 * soft
+        for at in cells((x - far, y - far, w + 2 * far, h + 2 * far)):
+            if covered(hole, at) < 255:
+                self.tint((*at, 1, 1), scaled(c, shaded(shape, soft, at)))
+
     def outline_round(self, shape, thick, c):
         x, y, w, h, radius = shape
         radius = min(radius, w // 2, h // 2)
@@ -190,6 +197,13 @@ def compose(out, back, layers, damage):
     for x, y in {at for r in damage for at in cells(r)} & set(out.px):
         out.put(x, y, back)
         for image, r, left, top, alpha, solid, *cut in layers:
+            if isinstance(image, tuple):
+                # A shadow: how round and how soft its shape is, and the colour.
+                radius, soft, c = image
+                if covered(cut[1], (x, y)) < 255:
+                    s = shaded((left, top, r[2], r[3], radius), soft, (x, y))
+                    out.put(x, y, over(scaled(scaled(c, alpha), s), out.px[x, y]))
+                continue
             of = (x - left + r[0], y - top + r[1])
             if not holds(r, of) or not isinstance(image, int) and of not in image.px:
                 continue
@@ -403,6 +417,33 @@ def desktop_round(x, y):
     return b
 
 
+def shadow_layers(x, y):
+    """The two round windows, each with its shadow a little lower."""
+    wall, orange, one, green, two = round_layers(x, y)
+    shade = rgba(0, 0, 0, 150)
+    return [wall, ((9, 2, shade), (0, 0, 34, 28), x, y + 3, 255, [], None, (x, y, 34, 28, 9)), orange, one,
+            ((6, 1, shade), (0, 0, 28, 24), 30, 13, 200, [], None, (30, 11, 28, 24, 6)), green, two]
+
+
+def desktop_shadow(x, y):
+    b = Picture(64, 40, BGRX)
+    compose(b, rgba(255, 0, 255), shadow_layers(x, y), [(0, 0, 64, 40)])
+    return b
+
+
+def panel():
+    """A see-through panel in a bitmap of its own, with nothing of its shadow under it."""
+    b = Picture(64, 48, BGRA)
+    a = Area(b)
+    a.shade((10, 7, 44, 30, 8), 3, (10, 7, 44, 30, 8), rgba(0, 0, 0, 120))
+    a.fill_round((10, 7, 44, 30, 8), rgba(50, 60, 80, 170))
+    a.outline_round((10, 7, 44, 30, 8), 1, rgba(255, 255, 255, 60))
+    a.fill_round((14, 26, 36, 7, 3), rgba(82, 148, 226))
+    a.text(16, 9, "Quit", rgba(255, 255, 255))
+    a.clipped((0, 40, 20, 8)).shade((2, 40, 9, 5, 2), 1, (0, 0, 0, 0, 0), rgba(200, 0, 0))
+    return b
+
+
 SCENES = {
     "fills": fills,
     "tints": lambda: tints(BGRA),
@@ -418,6 +459,9 @@ SCENES = {
     "desktop_moved": lambda: desktop(12, 9, 44, 20),
     "desktop_round": lambda: desktop_round(1, 2),
     "desktop_round_moved": lambda: desktop_round(9, 9),
+    "desktop_shadow": lambda: desktop_shadow(1, 2),
+    "desktop_shadow_moved": lambda: desktop_shadow(9, 7),
+    "panel": panel,
     "rounds": lambda: rounds(BGRA),
     "rounds_opaque": lambda: rounds(BGRX),
     "layers": lambda: layers(BGRA),
