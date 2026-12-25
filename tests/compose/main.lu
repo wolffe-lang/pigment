@@ -453,15 +453,10 @@ fn cut_skips() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     let b = pigment.bitmap(20, 12, pigment.BGRX)?
     let full = pigment.add_image(mut r, take b)
     let colour = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
-    let arcs = reference.corners(5)
     let all = [pigment.rect(0, 0, 100, 50)]
-    // The pixels of the four corners that something can be seen through.
-    var clear: int = 0
-    for i in 0..240 {
-        if reference.covered(arcs, i % 20, i / 20, 20, 12, 5) < 255 {
-            clear += 1
-        }
-    }
+    // The pixels of the four corner squares are drawn twice: by the window, and by
+    // the border where it is not covered fully, or by the background where it is.
+    let clear: int = 4 * 5 * 5
     let shape = pigment.round(pigment.rect(10, 10, 20, 12), 5)
     var window = pigment.layer(full, pigment.rect(0, 0, 20, 12), 10, 10)
     window.round = copy shape

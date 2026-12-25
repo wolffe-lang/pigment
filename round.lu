@@ -241,17 +241,11 @@ pub fn fill_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, c: Color) {
     let here = landed_shape(a, s)
     if is_empty(meet(here.at, a.clip)) then return
     let r = radius_of(here, k.largest)
-    var full = [copy here.at]
     if r > 0 {
-        full = [
-            rect(plus(here.at.x, r), here.at.y, here.at.w - r * 2, r),
-            rect(here.at.x, plus(here.at.y, r), here.at.w, here.at.h - r * 2),
-            rect(plus(here.at.x, r), plus(here.at.y, here.at.h - r), here.at.w - r * 2, r),
-        ]
         let from = corner(mut k, r, 0)
         stamp_corners(mut dst, a, k, here.at, from, r, c)
     }
-    tint_all(mut dst, a, full, c)
+    tint_all(mut dst, a, middle(here.at, r), c)
 }
 
 /// Blend a colour over a frame `thick` pixels wide just inside the shape.
@@ -281,24 +275,48 @@ pub fn outline_round(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, thick: i
     tint_all(mut dst, a, full, c)
 }
 
-// The rectangles that hold exactly the pixels a shape covers fully.
-fn solid_parts(mut k: Shapes, s: Round) -> List[Rect] {
+// The shape without its corner squares: rectangles it covers fully.
+fn middle(at: Rect, r: int) -> List[Rect] {
+    if r == 0 then return [copy at]
+    [
+        rect(plus(at.x, r), at.y, at.w - r * 2, r),
+        rect(at.x, plus(at.y, r), at.w, at.h - r * 2),
+        rect(plus(at.x, r), plus(at.y, at.h - r), at.w - r * 2, r),
+    ]
+}
+
+// The rectangles without the pixels a shape covers fully. In a corner these end
+// at another place in nearly every row, so only what lies there is cut so fine.
+fn without_shape(from: List[Rect], mut k: Shapes, s: Round) -> List[Rect] {
+    if is_empty(s.at) then return copy from
     let r = radius_of(s, k.largest)
-    if r == 0 then return [copy s.at]
-    var out = [rect(s.at.x, plus(s.at.y, r), s.at.w, s.at.h - r * 2)]
-    let from = corner(mut k, r, 0)
-    var y: int = 0
-    while y < r {
-        let inset = first_full(k, from, r, y)
-        var h: int = 1
-        while y + h < r && first_full(k, from, r, y + h) == inset {
-            h += 1
+    var out = copy from
+    for q in middle(s.at, r) {
+        out = all_without(out, q)
+    }
+    let squares = corners_of(s.at, r)
+    for n in 0..squares.len {
+        var here = common(out, squares[n])
+        if here.len == 0 {
+            continue
         }
-        let x = plus(s.at.x, inset)
-        let w = s.at.w - inset * 2
-        (mut out).push(rect(x, plus(s.at.y, y), w, h))
-        (mut out).push(rect(x, plus(s.at.y, s.at.h - y - h), w, h))
-        y += h
+        out = all_without(out, squares[n])
+        let place = corner(mut k, r, 0)
+        var y: int = 0
+        while y < r {
+            let inset = first_full(k, place, r, y)
+            var h: int = 1
+            while y + h < r && first_full(k, place, r, y + h) == inset {
+                h += 1
+            }
+            let left = if n % 2 == 0 then squares[n].x + inset else squares[n].x
+            let top = if n < 2 then squares[n].y + y else squares[n].y + r - y - h
+            here = all_without(here, rect(left, top, r - inset, h))
+            y += h
+        }
+        for q in here {
+            (mut out).push(copy q)
+        }
     }
     out
 }

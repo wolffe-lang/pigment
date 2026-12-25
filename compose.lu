@@ -241,12 +241,8 @@ fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]
         if r.images[i].soft >= 0 {
             // A shadow. It hides nothing, and its place is that of its shape.
             let shape = rect(layers[at].x, layers[at].y, layers[at].part.w, layers[at].part.h)
-            var seen = common(left, shade_bounds(shape, r.images[i].soft))
-            if !is_empty(layers[at].hole.at) {
-                for q in solid_parts(mut r.shapes, layers[at].hole) {
-                    seen = all_without(seen, q)
-                }
-            }
+            let near = common(left, shade_bounds(shape, r.images[i].soft))
+            let seen = without_shape(near, mut r.shapes, layers[at].hole)
             let none = Fit { left: 0, top: 0, x: 0, y: 0, w: 0, h: 0 }
             let caster = round(shape, r.images[i].radius)
             let _ = split(mut steps, seen, List[Rect](), i, none, alpha, -1, caster)
@@ -287,11 +283,7 @@ fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]
                 (mut seen).push(copy m)
             }
         }
-        if !is_empty(layers[at].hole.at) {
-            for q in solid_parts(mut r.shapes, layers[at].hole) {
-                seen = all_without(seen, q)
-            }
-        }
+        seen = without_shape(seen, mut r.shapes, layers[at].hole)
         let round = copy layers[at].round
         if is_empty(round.at) {
             let done = split(mut steps, seen, hides, i, f, alpha, -1, round)
@@ -302,21 +294,21 @@ fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]
             }
             continue
         }
-        // The pixels the shape covers fully are drawn like any others, and
-        // only they can hide what is below.
-        var rest = copy seen
-        for q in solid_parts(mut r.shapes, round) {
+        // Outside the corner squares the layer is drawn like any other. In them
+        // all of it goes through the coverage, and what is below is drawn too:
+        // so few pixels are not worth a closer look.
+        let radius = radius_of(round, r.shapes.largest)
+        for q in middle(round.at, radius) {
             let done = split(mut steps, common(seen, q), hides, i, f, alpha, -1, round)
-            rest = all_without(rest, q)
             if alpha == 255 {
                 for o in done {
                     left = all_without(left, o)
                 }
             }
         }
-        let squares = corners_of(round.at, radius_of(round, r.shapes.largest))
+        let squares = corners_of(round.at, radius)
         for n in 0..squares.len {
-            let _ = split(mut steps, common(rest, squares[n]), hides, i, f, alpha, n, round)
+            let _ = split(mut steps, common(seen, squares[n]), hides, i, f, alpha, n, round)
         }
     }
     for q in left {
@@ -335,18 +327,6 @@ fn plan(mut r: Renderer, w: int, h: int, layers: List[Layer], damage: List[Rect]
         })
     }
     steps
-}
-
-// What each of the rectangles shares with b.
-fn common(from: List[Rect], b: Rect) -> List[Rect] {
-    var out = List[Rect]()
-    for a in from {
-        let m = meet(a, b)
-        if !is_empty(m) {
-            (mut out).push(copy m)
-        }
-    }
-    out
 }
 
 // Add the steps for these parts of a layer, those inside `hides` to be read as

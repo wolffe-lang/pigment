@@ -161,3 +161,15 @@ fn all_without(from: List[Rect], b: Rect) -> List[Rect] {
     }
     out
 }
+
+// What each of the rectangles shares with b.
+fn common(from: List[Rect], b: Rect) -> List[Rect] {
+    var out = List[Rect]()
+    for a in from {
+        let m = meet(a, b)
+        if !is_empty(m) {
+            (mut out).push(copy m)
+        }
+    }
+    out
+}

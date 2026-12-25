@@ -186,13 +186,9 @@ fn shade_bounds(at: Rect, soft: int) -> Rect {
 /// Nothing is drawn on the pixels `hole` covers fully; an empty hole is none.
 pub fn shade(mut dst: Bitmap, a: Area, mut k: Shapes, s: Round, soft: int, hole: Round, c: Color) {
     let here = landed_shape(a, s)
-    var parts = [meet(shade_bounds(here.at, soft), a.clip)]
-    if is_empty(parts[0]) then return
-    if !is_empty(hole.at) {
-        for q in solid_parts(mut k, landed_shape(a, hole)) {
-            parts = all_without(parts, q)
-        }
-    }
+    let seen = meet(shade_bounds(here.at, soft), a.clip)
+    if is_empty(seen) then return
+    let parts = without_shape([copy seen], mut k, landed_shape(a, hole))
     for i in 0..parts.len {
         shade_part(mut dst, parts[i], mut k, here, soft, c.word)
     }
