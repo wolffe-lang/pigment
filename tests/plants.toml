@@ -717,3 +717,10 @@ file = "shadow.lu"
 within = "pub fn shade("
 edits = [["region work {", "if true {"]]
 red = ["steady.memory"]
+
+[[plant]]
+name = "keep what was asked about every pool"
+file = "rows/window.lu"
+within = "fn window_on("
+edits = [["region work {", "if true {"]]
+red = ["store.steady"]

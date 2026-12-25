@@ -54,9 +54,14 @@ pub(pkg) fn window_of(number: int, at: int, bytes: int) -> Window ! {refused} {
 pub(pkg) fn window_on(path: str, bytes: int) -> Window ! WindowError {
     // '+' opens for writing what is there already.
     let f = opened(path, 43)?
-    let got = window_in(f, path, bytes)
-    end_file(take f)
-    got?
+    var base: u64 = 0
+    region work {
+        // std's records of the file go when the block ends.
+        let got = window_in(f, path, bytes)
+        end_file(take f)
+        base = got?.base
+    }
+    Window { base: base, bytes: bytes }
 }
 
 // Opening follows a link, so what was opened is compared with what the name
