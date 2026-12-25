@@ -1,0 +1,243 @@
+//! Every loop of `pigment.rows` against the reference, on generated pixels,
+//! with the pixels around each range compared too.
+
+use check
+use pigment.rows
+use reference
+
+const ROOM: int = 88
+
+const OPAQUE: int = 0xff000000
+
+const KINDS: int = 17
+
+struct Bench {
+    d: rows.Memory,
+    s: rows.Memory,
+    under: List[int],
+    source: List[int],
+    seed: int,
+}
+
+fn bench(seed: int) -> Bench ! {no_memory} {
+    let d = rows.alloc(ROOM * 4)?
+    let s = rows.alloc(ROOM * 4)?
+    Bench { d: d, s: s, under: List[int](), source: List[int](), seed: seed }
+}
+
+// New pixels in both blocks, and the same values in the two lists.
+fn deal(mut b: Bench) {
+    (mut b.under).reset()
+    (mut b.source).reset()
+    for i in 0..ROOM {
+        let p = check.word(mut b.seed)
+        let q = check.word(mut b.seed)
+        (mut b.under).push(p)
+        (mut b.source).push(q)
+        rows.put(mut b.d, i, p as u32)
+        rows.put(mut b.s, i, q as u32)
+    }
+}
+
+// New coverage in the source block.
+fn deal8(mut b: Bench) {
+    (mut b.source).reset()
+    for i in 0..ROOM {
+        let kind = check.below(mut b.seed, 4)
+        let any = check.below(mut b.seed, 256)
+        let v: int = match kind {
+            0 => 0,
+            1 => 255,
+            _ => any,
+        }
+        (mut b.source).push(v)
+        rows.put8(mut b.s, i, v)
+    }
+}
+
+fn name(kind: int) -> str {
+    match kind {
+        0 => "rows.put",
+        1 => "rows.fill",
+        2 => "rows.blit",
+        3 => "rows.blit.opaque",
+        4 => "rows.blit_swapped",
+        5 => "rows.shift.up",
+        6 => "rows.shift.down",
+        7 => "rows.load",
+        8 => "rows.over",
+        9 => "rows.over.opaque_source",
+        10 => "rows.over.opaque_result",
+        11 => "rows.over_faded",
+        12 => "rows.over_faded.opaque",
+        13 => "rows.tint",
+        14 => "rows.stamp",
+        15 => "rows.bits",
+        _ => "rows.bits_over",
+    }
+}
+
+// The source pixels as bytes in memory order, after `skip` bytes to ignore.
+fn as_bytes(source: List[int], skip: int, n: int) -> List[byte] {
+    var out = List[byte]()
+    for i in 0..skip {
+        (mut out).push(i as byte)
+    }
+    for i in 0..n {
+        for c in 0..4 {
+            (mut out).push(reference.channel(source[i], c) as byte)
+        }
+    }
+    out
+}
+
+// Whether bit j of n, counted from the highest, is set.
+fn bit(pattern: int, n: int, j: int) -> bool {
+    var p = pattern
+    for _ in 0..n - 1 - j {
+        p = p / 2
+    }
+    p % 2 == 1
+}
+
+// One case: do it, work out what the reference says, compare the whole block.
+fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int) {
+    deal(mut b)
+    if kind == 14 {
+        deal8(mut b)
+    }
+    let word = check.word(mut b.seed)
+    let other = check.word(mut b.seed)
+    let pick = check.below(mut b.seed, 4)
+    let any = check.below(mut b.seed, 256)
+    let k: int = match pick {
+        0 => 0,
+        1 => 255,
+        _ => any,
+    }
+    let pattern = check.next(mut b.seed) * 2 + pick % 2
+    let n = if kind >= 15 && count > 32 then 32 else count
+    let w = word as u32
+    let o = other as u32
+    let op = OPAQUE as u32
+    match kind {
+        0 => {
+            for i in 0..n {
+                rows.put(mut b.d, at + i, w)
+            }
+        },
+        1 => rows.fill(mut b.d, at, n, w),
+        2 => rows.blit(mut b.d, at, b.s, from, n, 0),
+        3 => rows.blit(mut b.d, at, b.s, from, n, op),
+        4 => rows.blit_swapped(mut b.d, at, b.s, from, n),
+        5 => rows.shift(mut b.d, at + 3, at, n),
+        6 => rows.shift(mut b.d, at, at + 3, n),
+        7 => {
+            let bytes = as_bytes(b.source, from, n)
+            rows.load(mut b.d, at, bytes, from, n, 0)
+        },
+        8 => rows.over(mut b.d, at, b.s, from, n, 0, 0),
+        9 => rows.over(mut b.d, at, b.s, from, n, op, 0),
+        10 => rows.over(mut b.d, at, b.s, from, n, 0, op),
+        11 => rows.over_faded(mut b.d, at, b.s, from, n, k, 0, 0),
+        12 => rows.over_faded(mut b.d, at, b.s, from, n, k, op, op),
+        13 => rows.tint(mut b.d, at, n, w, 0),
+        14 => rows.stamp(mut b.d, at, b.s, from, n, w, 0),
+        15 => rows.bits(mut b.d, at, n, pattern, w, o),
+        _ => rows.bits_over(mut b.d, at, n, pattern, w, 0),
+    }
+    let start = if kind == 5 then at + 3 else at
+    for i in 0..ROOM {
+        let was = b.under[i]
+        let j = i - start
+        var want = was
+        if j >= 0 && j < n {
+            let s = b.source[if kind == 7 then j else from + j]
+            want = match kind {
+                0 => word,
+                1 => word,
+                2 => s,
+                3 => reference.opaque(s),
+                4 => reference.opaque(reference.swapped(s)),
+                5 => b.under[i - 3],
+                6 => b.under[i + 3],
+                7 => s,
+                8 => reference.over(s, was),
+                9 => reference.over(reference.opaque(s), was),
+                10 => reference.opaque(reference.over(s, was)),
+                11 => reference.over(reference.scaled(s, k), was),
+                12 =>
+                    reference.opaque(reference.over(reference.scaled(reference.opaque(s), k), was)),
+                13 => reference.over(word, was),
+                14 => reference.over(reference.scaled(word, s), was),
+                15 => if bit(pattern, n, j) then word else other,
+                _ => if bit(pattern, n, j) then reference.over(word, was) else was,
+            }
+        }
+        check.same(mut r, rows.peek(b.d, i) as int, want, n, i)
+    }
+}
+
+// The two loops over coverage. Their blocks hold bytes, not pixels.
+fn coverage(mut b: Bench, full: bool) -> int {
+    var f = check.row("rows.fill8")
+    var c = check.row("rows.blit8")
+    for n in 0..71 {
+        if !full && n % 9 != 0 && n > 2 {
+            continue
+        }
+        let at = check.below(mut b.seed, 8)
+        let from = check.below(mut b.seed, 8)
+        let v = check.below(mut b.seed, 256)
+        for i in 0..ROOM {
+            rows.put8(mut b.s, i, i * 2 + 1)
+            rows.put8(mut b.d, i, 200 - i)
+        }
+        rows.blit8(mut b.d, at, b.s, from, n)
+        for i in 0..ROOM {
+            let inside = i >= at && i < at + n
+            check.same(
+                mut c,
+                rows.peek8(b.d, i),
+                if inside then (from + i - at) * 2 + 1 else 200 - i,
+                n,
+                i,
+            )
+            rows.put8(mut b.d, i, 200 - i)
+        }
+        rows.fill8(mut b.d, at, n, v)
+        for i in 0..ROOM {
+            let inside = i >= at && i < at + n
+            check.same(mut f, rows.peek8(b.d, i), if inside then v else 200 - i, n, i)
+        }
+    }
+    let one = check.close(f)
+    let two = check.close(c)
+    one + two
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    var b = bench(20261225)?
+    var bad: int = 0
+    for kind in 0..KINDS {
+        var r = check.row(name(kind))
+        if full {
+            for n in 0..71 {
+                for at in 0..8 {
+                    one(kind, mut b, mut r, at, (at * 5 + n) % 8, n)
+                }
+            }
+        } else {
+            for n in [0, 1, 2, 3, 5, 8, 17, 33] {
+                one(kind, mut b, mut r, n % 5, n % 3, n)
+            }
+        }
+        bad += check.close(r)
+    }
+    bad += coverage(mut b, full)
+    rows.end(take b.d)
+    rows.end(take b.s)
+    print("DONE primitives")
+    if bad == 0 then 0 else 1
+}

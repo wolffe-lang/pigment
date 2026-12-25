@@ -1,0 +1,61 @@
+//! Broken contracts. Each case must stop the program with an assertion before
+//! it touches memory; reaching the end of one is the failure.
+
+use pigment.rows
+
+fn main() -> !int {
+    let args = env_args()
+    let which = if args.len > 0 then args[0] else "none"
+    var d = rows.alloc(64)?
+    var s = rows.alloc(64)?
+    let bytes = [1 as byte, 2 as byte, 3 as byte, 4 as byte]
+    let far: int = 4611686018427387904
+    print("CASE {which}")
+    match which {
+        "alloc.negative" => {
+            let m = rows.alloc(-1)?
+            rows.end(take m)
+        },
+        "put.before" => rows.put(mut d, -1, 0),
+        "put.after" => rows.put(mut d, 16, 0),
+        "peek.after" => {
+            let v = rows.peek(d, 16)
+            print("{v}")
+        },
+        "put8.after" => rows.put8(mut d, 64, 0),
+        "put8.value" => rows.put8(mut d, 0, 256),
+        "peek8.before" => {
+            let v = rows.peek8(d, -1)
+            print("{v}")
+        },
+        "fill.after" => rows.fill(mut d, 0, 17, 0),
+        "fill.negative" => rows.fill(mut d, 4, -1, 0),
+        "fill.huge" => rows.fill(mut d, far, far, 0),
+        "fill8.after" => rows.fill8(mut d, 1, 64, 0),
+        "fill8.value" => rows.fill8(mut d, 0, 1, -1),
+        "blit.after" => rows.blit(mut d, 1, s, 0, 16, 0),
+        "blit.source" => rows.blit(mut d, 0, s, 1, 16, 0),
+        "blit_swapped.source" => rows.blit_swapped(mut d, 0, s, 16, 1),
+        "blit8.source" => rows.blit8(mut d, 0, s, 60, 5),
+        "shift.after" => rows.shift(mut d, 1, 0, 16),
+        "shift.source" => rows.shift(mut d, 0, 1, 16),
+        "load.after" => rows.load(mut d, 16, bytes, 0, 1, 0),
+        "load.source" => rows.load(mut d, 0, bytes, 1, 1, 0),
+        "over.after" => rows.over(mut d, 16, s, 0, 1, 0, 0),
+        "over.source" => rows.over(mut d, 0, s, -1, 1, 0, 0),
+        "over_faded.source" => rows.over_faded(mut d, 0, s, 9, 8, 9, 0, 0),
+        "over_faded.k" => rows.over_faded(mut d, 0, s, 0, 1, 256, 0, 0),
+        "tint.after" => rows.tint(mut d, 9, 8, 0, 0),
+        "stamp.after" => rows.stamp(mut d, 10, s, 0, 7, 0, 0),
+        "stamp.source" => rows.stamp(mut d, 0, s, 60, 5, 0, 0),
+        "bits.after" => rows.bits(mut d, 9, 8, 0, 0, 0),
+        "bits.wide" => rows.bits(mut d, 0, 33, 0, 0, 0),
+        "bits_over.after" => rows.bits_over(mut d, 9, 8, 0, 0, 0),
+        "bits_over.wide" => rows.bits_over(mut d, 0, 33, 0, 0, 0),
+        _ => {},
+    }
+    print("SURVIVED {which}")
+    rows.end(take d)
+    rows.end(take s)
+    0
+}

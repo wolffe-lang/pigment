@@ -1,0 +1,22 @@
+# Every row that must run. The refusals are listed in their own program.
+arith.worked
+arith.products
+rows.put
+rows.fill
+rows.blit
+rows.blit.opaque
+rows.blit_swapped
+rows.shift.up
+rows.shift.down
+rows.load
+rows.over
+rows.over.opaque_source
+rows.over.opaque_result
+rows.over_faded
+rows.over_faded.opaque
+rows.tint
+rows.stamp
+rows.bits
+rows.bits_over
+rows.fill8
+rows.blit8

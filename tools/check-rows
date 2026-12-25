@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Run the rows and compare the engines.
+
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--tree DIR] [--family NAME] [--quiet]
+
+Every family under tests/ is one program. A program is built in a staging directory that holds it, the
+modules it shares, and a link named `pigment` to the tree: the library names its own modules by its package
+name, and this is the form all three engines accept.
+
+    native    the release build, on the small inputs and then on the full ones
+    checked   the compiler's checked machine, which also refuses any wrong use of raw memory
+    lupin     the interpreter, likewise
+
+tests/rows.txt lists every row that must be there. A row that is missing, listed twice, unknown or failing
+is a failure, and so is any difference between what two engines print. The refusal cases are found in
+tests/refusals/main.lu; each must end in an assertion on every engine.
+"""
+import argparse
+import collections
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".wolf-bin" / "bin"
+SHARED = ("check", "reference")
+FAMILIES = ("arith", "primitives")
+SECONDS = 300
+
+
+def tool(name):
+    # Resolved, since wolf looks for its runtime beside the path it was started by.
+    return (BIN / name).resolve()
+
+
+def run(args, cwd):
+    try:
+        return subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True, text=True, timeout=SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
+
+
+def stage(tree, work, family):
+    home = work / family
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / family / "main.lu", home / "main.lu")
+    for name in SHARED:
+        (home / name).symlink_to(ROOT / "tests" / name)
+    (home / "pigment").symlink_to(tree)
+    return home
+
+
+def build(home):
+    got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
+    if got.returncode != 0:
+        text = got.stdout + got.stderr
+        print(text[max(text.find("error"), 0):][:4000])
+        raise SystemExit(f"FAIL {home.name}: it does not build")
+
+
+def observe(engine, home, args=()):
+    """(what it printed, how it ended): `exit N`, or `trap KIND`."""
+    if engine == "checked":
+        words = []
+        for a in (["main", *args] if args else []):
+            words += ["--argv-hex=" + a.encode().hex()]
+        got = run([tool("wolf"), "conform-run", "main.lu", "--json", "--checked", *words], home)
+        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+        if not lines:
+            return "", "no record: " + got.stderr[-600:]
+        record = json.loads(lines[-1])
+        verdict = record["verdict"]
+        return record.get("stdout_inline", ""), re.sub(r"(\w+)\((.*)\)", r"\1 \2", verdict)
+    if engine == "lupin":
+        got = run([tool("lupin"), "run", "main.lu", *args], home)
+        end = re.search(r"trap\(([\w-]+)\)", got.stdout + got.stderr)
+        out = "".join(x + "\n" for x in got.stdout.splitlines() if x.startswith(("PASS", "FAIL", "DONE", "CASE", "SURV")))
+        return out, f"trap {end[1]}" if end else f"exit {got.returncode}"
+    got = run(["./main.bin", *args], home)
+    end = re.search(r"wolf-trap: ([\w-]+)", got.stderr)
+    return got.stdout, f"trap {end[1]}" if end else f"exit {got.returncode}"
+
+
+def judge(label, family, out, end, wanted, failures):
+    seen = collections.Counter()
+    for line in out.splitlines():
+        word = line.split()
+        if word[0] in ("PASS", "FAIL"):
+            seen[word[1]] += 1
+            if word[0] == "FAIL":
+                failures.append(f"{label} {line}")
+    for name in wanted:
+        if seen[name] != 1:
+            failures.append(f"{label} row {name} was printed {seen[name]} times")
+    for name in sorted(set(seen) - set(wanted)):
+        failures.append(f"{label} row {name} is not in tests/rows.txt")
+    if f"DONE {family}" not in out.splitlines():
+        failures.append(f"{label} {family} did not finish")
+    if end != "exit 0":
+        failures.append(f"{label} {family} ended with {end}")
+
+
+def rows(tree, work, engines, only, quiet):
+    failures = []
+    listed = [x for x in (ROOT / "tests/rows.txt").read_text().split("\n") if x and x[0] != "#"]
+    homes = {}
+    for family in (*FAMILIES, "refusals"):
+        if only and family != only:
+            continue
+        homes[family] = stage(tree, work, family)
+        if "native" in engines:
+            build(homes[family])
+    checked = 0
+    for family in FAMILIES:
+        if family not in homes:
+            continue
+        prefix = {"primitives": "rows."}.get(family, family + ".")
+        wanted = [x for x in listed if x.startswith(prefix)]
+        outs = {}
+        for engine in engines:
+            outs[engine], end = observe(engine, homes[family])
+            judge(f"{engine}:", family, outs[engine], end, wanted, failures)
+        if len(set(outs.values())) > 1:
+            failures.append(f"{family}: the engines printed different things")
+        if "native" in engines:
+            out, end = observe("native", homes[family], ["full"])
+            judge("native, full:", family, out, end, wanted, failures)
+            if not quiet:
+                print(out, end="")
+        checked += len(wanted)
+    cases = re.findall(r'^        "([\w.]+)" =>', (ROOT / "tests/refusals/main.lu").read_text(), re.M)
+    if "refusals" in homes:
+        for engine in engines:
+            for case in ["none", *cases]:
+                out, end = observe(engine, homes["refusals"], [case])
+                want = ("trap assert", f"CASE {case}\n")
+                if case == "none":
+                    want = ("exit 0", "CASE none\nSURVIVED none\n")
+                if (end, out) != want:
+                    failures.append(f"{engine}: refusal {case} ended with {end}, printed {out!r}")
+        checked += len(cases)
+    if checked == 0:
+        failures.append("nothing was checked")
+    return failures, checked
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
+    p.add_argument("--tree", type=Path, default=ROOT)
+    p.add_argument("--family")
+    p.add_argument("--quiet", action="store_true")
+    a = p.parse_args()
+    engines = a.engine or ["native", "checked", "lupin"]
+    failures, checked = rows(a.tree.resolve(), ROOT / ".work" / "rows", engines, a.family, a.quiet)
+    for f in failures:
+        print("FAIL", f)
+    if failures:
+        print(f"RED {len(failures)} failures, {checked} rows and refusals, on {', '.join(engines)}")
+        return 1
+    print(f"GREEN {checked} rows and refusals, on {', '.join(engines)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

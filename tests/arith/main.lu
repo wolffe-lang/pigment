@@ -1,0 +1,62 @@
+//! Source over, for every alpha and every destination value: all the
+//! products there are. Also worked answers, not computed by any program here.
+
+use check
+use pigment.rows
+use reference
+
+fn worked() -> int ! {no_memory} {
+    var r = check.row("arith.worked")
+    var d = rows.alloc(64)?
+    var s = rows.alloc(64)?
+    // Half-transparent white over black: nothing shows through, so 0x80.
+    // Half-transparent black over white: 255 * 127 / 255 is 127, and alpha adds up.
+    // Clear over a grey of 200: still 200; dividing by 256 would give 199.
+    // Alpha 1 over 1: 1 * 254 / 255 is 0.996, which rounds to 1.
+    // Alpha 128 over 1: 1 * 127 / 255 is 0.498, which rounds to 0.
+    let sources: List[int] = [0x80808080, 0x80000000, 0, 0x01000000, 0x80000000]
+    let under: List[int] = [0xff000000, 0xffffffff, 0xffc8c8c8, 0xff010101, 0xff010101]
+    let want: List[int] = [0xff808080, 0xff7f7f7f, 0xffc8c8c8, 0xff010101, 0xff000000]
+    for i in 0..5 {
+        rows.put(mut s, i, sources[i] as u32)
+        rows.put(mut d, i, under[i] as u32)
+    }
+    rows.over(mut d, 0, s, 0, 5, 0, 0)
+    for i in 0..5 {
+        check.same(mut r, rows.peek(d, i) as int, want[i], i, 0)
+    }
+    rows.end(take d)
+    rows.end(take s)
+    check.close(r)
+}
+
+fn products(full: bool) -> int ! {no_memory} {
+    var r = check.row("arith.products")
+    var d = rows.alloc(1024)?
+    var s = rows.alloc(1024)?
+    for a in 0..256 {
+        if !full && a > 1 && a < 254 && a != 127 && a != 128 {
+            continue
+        }
+        for v in 0..256 {
+            rows.put(mut s, v, (a * 16777216) as u32)
+            rows.put(mut d, v, reference.pixel(v, 255 - v, v, 255 - v) as u32)
+        }
+        rows.over(mut d, 0, s, 0, 256, 0, 0)
+        for v in 0..256 {
+            let want = reference.over(a * 16777216, reference.pixel(v, 255 - v, v, 255 - v))
+            check.same(mut r, rows.peek(d, v) as int, want, a, v)
+        }
+    }
+    rows.end(take d)
+    rows.end(take s)
+    check.close(r)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let first = worked()?
+    let second = products(full)?
+    print("DONE arith")
+    if first + second == 0 then 0 else 1
+}

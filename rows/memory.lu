@@ -1,0 +1,35 @@
+//! `pigment.rows` is the one module that touches raw memory. This file owns
+//! the blocks; `rows.lu` has the loops.
+//!
+//! What must hold, by number, in every `# Safety:` comment of the module:
+//!
+//! 1. A range is checked against its block before the first access.
+//! 2. A source range and a destination range share no byte, except in `shift`.
+//! 3. A block is ended once and not used afterwards.
+//! 4. No address, length or loop bound depends on a pixel's value.
+//! 5. A block starts at a multiple of 16, so a whole pixel is always aligned.
+
+import c "stdlib.h"
+
+/// A block of pixel memory that this program alone uses.
+pub(pkg) struct Memory {
+    base: u64,
+    bytes: int,
+}
+
+/// A block of zeros. Zero bytes is a block that holds nothing.
+pub(pkg) fn alloc(bytes: int) -> Memory ! {no_memory} {
+    assert(bytes >= 0)
+    // # Safety: calloc gives null or a zeroed block of at least this size (5).
+    let base = unsafe { c.calloc((bytes + 16) as uint, 1) as u64 }
+    if base == 0 then return no_memory
+    Memory { base: base, bytes: bytes }
+}
+
+/// Give the block back.
+pub(pkg) fn end(take m: Memory) {
+    // # Safety: `take` ends the caller's use of the block (3).
+    unsafe {
+        c.free(m.base as *u8)
+    }
+}
