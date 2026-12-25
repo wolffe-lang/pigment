@@ -390,3 +390,80 @@ file = "text.lu"
 within = "pub fn has_glyph("
 edits = [["own_glyph(f, cp)", "glyph_of(f, cp)"]]
 red = ["text.has_glyph"]
+
+[[plant]]
+name = "make a pool that is not there"
+file = "rows/file.lu"
+within = "fn opened("
+edits = [["m[0] = 114", "m[0] = 97"]]
+red = ["store.pool_rules"]
+
+[[plant]]
+name = "follow a link to the pool"
+file = "rows/window.lu"
+within = "fn window_in("
+edits = [["|| named[KIND] != 0", ""], ["if open[DEVICE] != named[DEVICE] || open[INODE] != named[INODE] then return not_a_file", ""]]
+red = ["store.pool_rules"]
+
+[[plant]]
+name = "take a pool of any length"
+file = "rows/window.lu"
+within = "fn window_in("
+edits = [["if open[LENGTH] != bytes then return wrong_size", ""]]
+red = ["store.pool_rules"]
+
+[[plant]]
+name = "let a descriptor's number wrap round"
+file = "rows/window.lu"
+within = "fn window_of("
+edits = [["|| number > 2147483647", ""], ["number as i32", "(number % 4294967296) as i32"]]
+red = ["store.device"]
+
+[[plant]]
+name = "map a device from its start whatever was asked"
+file = "rows/window.lu"
+within = "fn window_of("
+edits = [["at as i64", "0"]]
+red = ["store.device"]
+
+[[plant]]
+name = "leave the byte beside the colour as it is in the bitmap"
+file = "shared.lu"
+within = "pub fn store("
+edits = [["if order == BGRX then OPAQUE as u32 else top_byte(from)", "top_byte(from)"]]
+red = ["store.parts"]
+
+[[plant]]
+name = "store red where blue belongs"
+file = "rows/window.lu"
+within = "fn put_out_swapped("
+edits = [["p & 0x0000ff00 | p >> 16 & 0x000000ff | (p & 0x000000ff) << 16", "p"]]
+red = ["store.parts", "store.device"]
+
+[[plant]]
+name = "store rows as if nothing lay between them"
+file = "shared.lu"
+within = "pub fn store("
+edits = [["(p.y + i) * into.stride", "(p.y + i) * into.w * 4"]]
+red = ["store.parts", "store.then_fetch", "store.device"]
+
+[[plant]]
+name = "store past the bytes that were given"
+file = "shared.lu"
+within = "pub fn store("
+edits = [["if !lies_in(into, to.bytes) then return outside", ""]]
+red = ["store.parts"]
+
+[[plant]]
+name = "store in a file that is only read"
+file = "shared.lu"
+within = "pub fn store("
+edits = [["to.writes && ", ""]]
+red = ["store.to_reader"]
+
+[[plant]]
+name = "fetch from memory that is only written"
+file = "shared.lu"
+within = "pub fn fetch("
+edits = [["assert(!s.writes)", ""]]
+red = ["fetch.from_window"]
