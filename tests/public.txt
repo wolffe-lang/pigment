@@ -82,3 +82,4 @@ fn outline_round
 fn shade
 fn reach
 fn shadow
+fn bold_cell

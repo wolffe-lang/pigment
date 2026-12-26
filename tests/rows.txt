@@ -80,3 +80,5 @@ shadow.extremes
 steady.memory
 store.steady
 rows.glyph_whole
+text.bold_cell
+text.bold_glyphs

@@ -110,6 +110,107 @@ fn placed(line: bool, full: bool, f: pigment.Font) -> int ! pigment.BitmapError 
     check.close(r)
 }
 
+// What a bold cell is made of: the character drawn plain and again one pixel to
+// the right, cut off at its cell. With an opaque ink the two are the same.
+fn twice(
+    mut b: pigment.Bitmap,
+    a: pigment.Area,
+    x: int,
+    y: int,
+    cp: int,
+    word: str,
+    f: pigment.Font,
+    ink: pigment.Color,
+    paper: pigment.Color,
+) {
+    pigment.cell(mut b, a, x, y, cp, f, ink, paper)
+    let here = pigment.inside(a, pigment.rect(x, y, 8, 16))
+    let _ = pigment.text(mut b, here, 1, 0, word, f, ink)
+}
+
+// Every printing ASCII character and a few others, at generated places in
+// generated areas, on both kinds of bitmap.
+fn bold_call(full: bool, f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row("text.bold_cell")
+    var seed: int = 88
+    var differ: int = 0
+    for case in 0..(if full then 1000 else 8) {
+        // The line of characters is ASCII, two bytes and three.
+        let letters = "Wg@#|_MiA0\u{2588}\u{e9}\u{4e2d}\u{2502}\u{253c}?"
+        let which = check.below(mut seed, 16)
+        var cp: int = 0
+        var word = ""
+        var at: int = 0
+        for ch in letters.chars() {
+            if at == which {
+                cp = ch as int
+                word = "{ch}"
+            }
+            at += 1
+        }
+        var one = pigment.bitmap(W, H, case % 2)?
+        var two = pigment.bitmap(W, H, case % 2)?
+        var plain = pigment.bitmap(W, H, case % 2)?
+        for i in 0..W * H {
+            let p = check.word(mut seed)
+            pigment.poke(mut one, i % W, i / W, p)
+            pigment.poke(mut two, i % W, i / W, p)
+            pigment.poke(mut plain, i % W, i / W, p)
+        }
+        let x0 = check.below(mut seed, 14) - 4
+        let y0 = check.below(mut seed, 14) - 4
+        let w0 = 10 + check.below(mut seed, 40)
+        let h0 = 8 + check.below(mut seed, 30)
+        let a = pigment.inside(pigment.area(one), pigment.rect(x0, y0, w0, h0))
+        let x = check.below(mut seed, 24) - 8
+        let y = check.below(mut seed, 24) - 10
+        let ink = pigment.rgb(check.below(mut seed, 256), check.below(mut seed, 256), 99)
+        let paper = color(mut seed)
+        pigment.bold_cell(mut one, a, x, y, cp, f, ink, paper)
+        twice(mut two, a, x, y, cp, word, f, ink, paper)
+        pigment.cell(mut plain, a, x, y, cp, f, ink, paper)
+        for i in 0..W * H {
+            let got = pigment.pixel(one, i % W, i / W)
+            check.same(mut r, got, pigment.pixel(two, i % W, i / W), case, i)
+            if got != pigment.pixel(plain, i % W, i / W) {
+                differ += 1
+            }
+        }
+        pigment.end_bitmap(take one)
+        pigment.end_bitmap(take two)
+        pigment.end_bitmap(take plain)
+    }
+    check.same(mut r, if differ > 20 then 1 else 0, 1, differ, 0)
+    check.close(r)
+}
+
+// Every glyph the font has, from the bits of its plain cell, with an ink that
+// can be seen through: it is put over the paper once.
+fn bold_glyphs(full: bool, f: pigment.Font) -> int ! pigment.BitmapError {
+    var r = check.row("text.bold_glyphs")
+    let ink = pigment.rgba(250, 10, 90, 130)
+    let paper = pigment.rgba(20, 200, 30, 180)
+    let on = reference.over(pigment.word_of(ink), pigment.word_of(paper))
+    var b = pigment.bitmap(8, 16, pigment.BGRA)?
+    var glyphs: int = 0
+    for cp in (if full then 0 else 60)..(if full then 57600 else 70) {
+        if !pigment.has_glyph(f, cp) {
+            continue
+        }
+        glyphs += 1
+        let bits = shape(cp, f)?
+        pigment.bold_cell(mut b, pigment.area(b), 0, 0, cp, f, ink, paper)
+        for i in 0..128 {
+            let set = bits[i] || i % 8 > 0 && bits[i - 1]
+            let want = if set then on else pigment.word_of(paper)
+            check.same(mut r, pigment.pixel(b, i % 8, i / 8), want, cp, i)
+        }
+    }
+    check.same(mut r, glyphs, if full then 978 else 10, 0, 0)
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
 // Shapes that must differ, and those that must not.
 fn shapes(f: pigment.Font) -> int ! pigment.BitmapError {
     var r = check.row("text.missing")
@@ -235,7 +336,9 @@ fn main() -> !int {
     let four = extremes(f)?
     let five = own(f)
     let six = bold(f)?
+    let seven = bold_call(full, f)?
+    let eight = bold_glyphs(full, f)?
     pigment.end_font(take f)
     print("DONE text")
-    if one + two + three + four + five + six == 0 then 0 else 1
+    if one + two + three + four + five + six + seven + eight == 0 then 0 else 1
 }

@@ -115,6 +115,26 @@ fn words(f: pigment.Font) -> () ! pigment.BitmapError {
     finish("words", take b, pigment.BGRX)
 }
 
+fn bold(f: pigment.Font) -> () ! pigment.BitmapError {
+    var b = ramp(60, 40, pigment.BGRA)?
+    let a = pigment.area(b)
+    let white = pigment.rgb(255, 255, 255)
+    let black = pigment.rgb(0, 0, 0)
+    let grey = pigment.rgb(230, 230, 230)
+    var x: int = 3
+    for ch in "Bold@\u{2588}".chars() {
+        pigment.bold_cell(mut b, a, x, 2, ch as int, f, white, pigment.rgb(20, 30, 60))
+        x += 8
+    }
+    let amber = pigment.rgba(255, 200, 0, 120)
+    pigment.bold_cell(mut b, a, -3, 20, 87, f, amber, pigment.rgba(0, 80, 0, 200))
+    let part = pigment.clipped(a, pigment.rect(10, 23, 5, 9))
+    pigment.bold_cell(mut b, part, 9, 20, 77, f, black, grey)
+    pigment.bold_cell(mut b, a, 20, 20, 0x4e2d, f, black, grey)
+    pigment.bold_cell(mut b, a, 55, 30, 78, f, pigment.rgba(0, 0, 0, 90), pigment.rgb(230, 90, 90))
+    finish("bold", take b, pigment.BGRA)
+}
+
 fn copies(name: str, format: int) -> () ! pigment.BitmapError {
     var b = pigment.bitmap(40, 24, format)?
     let a = pigment.area(b)
@@ -453,6 +473,7 @@ fn main() -> !int {
     if part != "last" {
         blends("blends", pigment.BGRA)?
         blends("blends_opaque", pigment.BGRX)?
+        bold(f)?
         copies("copies", pigment.BGRA)?
         copies("copies_opaque", pigment.BGRX)?
         desktops(f)?

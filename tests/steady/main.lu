@@ -3,7 +3,7 @@
 use check
 use pigment
 
-const KINDS: int = 18
+const KINDS: int = 19
 
 const W: int = 60
 
@@ -85,6 +85,7 @@ fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknow
             t.seen += pigment.covered(shape, 4, 5)
         },
         15 => pigment.compose(mut t.r, mut t.b, c, t.layers, t.damage, 1)?,
+        17 => pigment.bold_cell(mut t.b, a, 2, 2, 65, t.f, c, c),
         16 => {
             let d = pigment.hex("#5294e280") else c
             t.seen += pigment.word_of(d)
