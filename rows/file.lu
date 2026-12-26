@@ -11,6 +11,7 @@ extern "c" fn fclose(stream: *u8) -> i32
 extern "c" fn pread(fd: i32, buf: *u8, n: u64, at: i64) -> i64
 
 /// `short`: the file ended first. `io`: the system could not read it.
+#[allow(w0315)] // callers never write its name
 pub(pkg) error ReadError = {short, io}
 
 /// A file open for reading.

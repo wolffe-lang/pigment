@@ -18,6 +18,7 @@ pub(pkg) struct Window {
 /// Why a file was not mapped. `no_file`: it does not open for writing.
 /// `not_a_file`: the name is a link, or not an ordinary file. `wrong_size`: it
 /// is longer or shorter than was said. `refused`: the system would not map it.
+#[allow(w0315)] // callers never write its name
 pub(pkg) error WindowError = {no_file, not_a_file, wrong_size, refused}
 
 // Where std's record of a file has its kind, its length, and the two numbers

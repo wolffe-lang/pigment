@@ -66,6 +66,7 @@ pub fn renderer() -> Renderer ! {no_memory} {
 // For tests: a renderer that fetches through this many pixels of room. The
 // checked machine of wolf 0.2.48 cannot follow a block of more than 64 KiB.
 // `largest` is for the corners' room, likewise.
+#[allow(w0315)] // only the tests use it outside this file
 pub(pkg) fn renderer_of(room: int, largest: int) -> Renderer ! {no_memory} {
     let room = reader_of(room)?
     let shapes = shapes(largest) else {
@@ -463,6 +464,7 @@ pub fn compose(
 }
 
 // For tests: how many pixels a compose would draw, one drawn twice counting twice.
+#[allow(w0315)] // only the tests use it
 pub(pkg) fn planned(
     mut r: Renderer,
     w: int,

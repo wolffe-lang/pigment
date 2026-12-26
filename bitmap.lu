@@ -78,6 +78,7 @@ pub fn pixel(b: Bitmap, x: int, y: int) -> int {
 }
 
 // For tests: store any 32 bits at all, as another program might.
+#[allow(w0315)] // only the tests use it
 pub(pkg) fn poke(mut b: Bitmap, x: int, y: int, word: int) {
     assert(x >= 0 && x < b.w && y >= 0 && y < b.h)
     rows.put(mut b.px, y * b.w + x, word as u32)
