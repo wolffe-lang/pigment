@@ -6,8 +6,12 @@
 wolf warns about the library's own source when it builds a program that uses it. Whoever builds with
 `--deny-warnings` would then be stopped by something here that they cannot change. So a small program is built
 that way, with the library linked in as a directory, and run.
+
+Only warnings, errors and the exit status count. wolf may also say something about the machine, as where it
+found no lld to link with. SAMPLES holds such a note and what must still fail, and is tried first every time.
 """
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -17,10 +21,31 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "consumer"
 
 
+# What a build may end with and say, and whether that is a complaint.
+SAMPLES = (
+    (0, "", False),
+    (0, "wolf build: note: ld.lld not found on PATH \u2014 linking with the system linker (lld ships with the toolchain)", False),
+    (0, "warning[W0315]: nothing else in the package uses the `pub(pkg)` item `poke`\n  --> ./pigment/bitmap.lu:102:13", True),
+    (0, "wolf build: note: ld.lld not found on PATH\nwarning[W1002]: a `mut` parameter is never written", True),
+    (2, "error[W0315]: nothing else in the package uses the `pub(pkg)` item `poke`", True),
+    (0, "wolf build: warning: something about the package", True),
+    (1, "", True),
+)
+
+
+def complaints(code, said):
+    """The lines of a build's output that are warnings or errors; something, at least, if it failed."""
+    found = [x for x in said.splitlines() if re.match(r"(wolf[\w -]*: )?(warning|error)\b", x)]
+    return found or (said.splitlines()[:20] or ["nothing"] if code != 0 else [])
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--tree", type=Path, default=ROOT)
     tree = p.parse_args().tree.resolve()
+    for code, said, bad in SAMPLES:
+        if bool(complaints(code, said)) != bad:
+            raise SystemExit(f"FAIL consumer: this check misjudges {said[:80]!r} with exit {code}\nRED consumer")
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     shutil.copy(ROOT / "tests" / "consumer" / "main.lu", WORK)
@@ -28,11 +53,10 @@ def main():
     wolf = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
     got = subprocess.run([wolf, "build", "--release", "--deny-warnings", "main.lu", "-o", "main.bin"], cwd=WORK,
                          capture_output=True, text=True)
-    said = (got.stdout + got.stderr).strip()
     trouble = ""
-    if got.returncode != 0 or said:
-        heads = [x for x in said.splitlines() if x.startswith(("warning", "error", "wolf"))]
-        trouble = f"the build ended with {got.returncode} and said:\n    " + "\n    ".join(heads or said.splitlines()[:20])
+    heads = complaints(got.returncode, (got.stdout + got.stderr).strip())
+    if heads:
+        trouble = f"the build ended with {got.returncode} and said:\n    " + "\n    ".join(heads)
     else:
         ran = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=60)
         if (ran.returncode, ran.stdout) != (0, f"{0xFF0A141E}\n"):
