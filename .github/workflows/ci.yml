@@ -49,6 +49,8 @@ jobs:
           include-hidden-files: true
       - name: vectors
         run: python3 -I tools/check-vectors --show
+      - name: speed
+        run: python3 -I tools/check-speed
       - name: plants
         run: python3 -I tools/check-plants
       - name: idle

@@ -45,6 +45,7 @@ python3 -I tools/check-font          # every glyph is drawn as the font file has
 python3 -I tools/check-scenes        # whole scenes look as a separate program draws them
 python3 -I tools/check-round         # round corners cover pixels as the written rule says
 python3 -I tools/check-vectors       # the row loops still use vector instructions
+python3 -I tools/check-speed         # a whole character is still faster than a cut one
 python3 -I tools/check-plants        # each planted fault turns its rows red
 python3 -I tools/check-idle          # drawing in tasks leaves nothing awake
 python3 -I tools/bench               # how long each loop takes, for a look and not as a gate
