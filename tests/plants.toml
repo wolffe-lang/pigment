@@ -724,3 +724,25 @@ file = "rows/window.lu"
 within = "fn window_on("
 edits = [["region work {", "if true {"]]
 red = ["store.steady"]
+
+[[plant]]
+name = "draw whole characters like cut ones"
+file = "rows/rows.lu"
+within = "fn glyph("
+gate = "speed"
+edits = [["if n == 8 && h == 16 {", "if n == 9 {"]]
+red = ["speed.cell:"]
+
+[[plant]]
+name = "draw a whole character mirrored"
+file = "rows/rows.lu"
+within = "fn whole_glyph("
+edits = [["row >> 7 - x & 1", "row >> x & 1"]]
+red = ["rows.glyph_whole"]
+
+[[plant]]
+name = "take a tall character for a whole one"
+file = "rows/rows.lu"
+within = "fn glyph("
+edits = [["if n == 8 && h == 16 {", "if h == 16 {"]]
+red = ["text.cell"]
