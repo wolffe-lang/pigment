@@ -746,3 +746,11 @@ file = "rows/rows.lu"
 within = "fn glyph("
 edits = [["if n == 8 && h == 16 {", "if h == 16 {"]]
 red = ["text.cell"]
+
+[[plant]]
+name = "give whoever uses the library a warning about it"
+file = "rows/rows.lu"
+within = "/// Copy n bytes of coverage."
+gate = "consumer"
+edits = [["#[allow(w0315)] // only the tests use it", ""]]
+red = ["consumer:"]
