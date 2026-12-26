@@ -272,14 +272,14 @@ red = ["rows.glyph_over", "text.line"]
 [[plant]]
 name = "start a clipped glyph from its top row"
 file = "text.lu"
-within = "fn cell("
+within = "fn draw_cell("
 edits = [["* CELL_H + c.y", "* CELL_H"]]
 red = ["text.cell"]
 
 [[plant]]
 name = "forget how much of the paper shows through the ink"
 file = "text.lu"
-within = "fn cell("
+within = "fn draw_cell("
 edits = [["laid(ink, paper)", "ink.word"]]
 red = ["text.cell"]
 
@@ -754,3 +754,25 @@ within = "/// Copy n bytes of coverage."
 gate = "consumer"
 edits = [["#[allow(w0315)] // only the tests use it", ""]]
 red = ["consumer:"]
+
+[[plant]]
+name = "draw a bold cell plain"
+file = "text.lu"
+within = "pub fn bold_cell("
+edits = [["f.count + glyph_of(f, cp)", "glyph_of(f, cp)"]]
+red = ["text.bold_cell", "text.bold_glyphs"]
+
+[[plant]]
+name = "make a character bold to the left"
+file = "text.lu"
+within = "pub fn console_font("
+edits = [["row | row >> 1", "row | row << 1 & 255"]]
+red = ["text.bold_cell", "text.bold_glyphs"]
+
+[[plant]]
+name = "draw a bold cell with the ink alone"
+file = "text.lu"
+within = "fn draw_cell("
+gate = "scenes"
+edits = [["laid(ink, paper)", "ink.word"]]
+red = ["scenes.bold", "scenes.words"]
