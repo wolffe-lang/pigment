@@ -11,6 +11,7 @@ pub const CELL_H: int = 16
 
 /// The console's font, ready to draw with. End it when done.
 pub struct Font {
+    // Every glyph, and then every glyph again in bold.
     bits: rows.Coverage,
     // For each run of code points: the first, and the place of its glyph.
     first: List[int],
@@ -24,7 +25,7 @@ fn nibble(b: byte) -> int {
     if v < 58 then v - 48 else v - 87
 }
 
-/// Unpack the console's font, about 16 KB. Once is enough for a program.
+/// Unpack the console's font, about 32 KB. Once is enough for a program.
 pub fn console_font() -> Font ! {no_memory} {
     // Local names: lupin 0.1.64 calls no method on a constant.
     let runs = RUNS
@@ -44,13 +45,12 @@ pub fn console_font() -> Font ! {no_memory} {
         }
         odd = !odd
     }
-    var bits = rows.coverage(count * CELL_H)?
+    var bits = rows.coverage(count * CELL_H * 2)?
     for i in 0..count * CELL_H {
-        rows.put8(
-            mut bits,
-            i,
-            nibble(glyphs.bytes()[i * 2]) * 16 + nibble(glyphs.bytes()[i * 2 + 1]),
-        )
+        let row = nibble(glyphs.bytes()[i * 2]) * 16 + nibble(glyphs.bytes()[i * 2 + 1])
+        rows.put8(mut bits, i, row)
+        // Bold: each bit and the one to its right, which is lost at the edge.
+        rows.put8(mut bits, count * CELL_H + i, row | row >> 1)
     }
     Font { bits: bits, first: first, place: place, count: count }
 }
@@ -90,16 +90,30 @@ pub fn has_glyph(f: Font, cp: int) -> bool {
     own_glyph(f, cp) >= 0
 }
 
-/// Draw one character in its cell: the whole cell in `paper`, then the
-/// character in `ink` over it. A code point the font lacks draws as `?`.
-pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {
+// Draw a glyph by its number; the bold ones follow the others.
+fn draw_cell(
+    mut dst: Bitmap,
+    a: Area,
+    x: int,
+    y: int,
+    glyph: int,
+    f: Font,
+    ink: Color,
+    paper: Color,
+) {
     let c = fit(a, x, y, rect(0, 0, CELL_W, CELL_H), CELL_W, CELL_H)
     if c.w == 0 then return
     let set = top_byte(dst)
-    let from = glyph_of(f, cp) * CELL_H + c.y
+    let from = glyph * CELL_H + c.y
     let on = laid(ink, paper) as u32 | set
     let off = paper.word as u32 | set
     rows.glyph(mut dst.px, c.top * dst.w + c.left, dst.w, f.bits, from, c.x, c.w, c.h, on, off)
+}
+
+/// Draw one character in its cell: the whole cell in `paper`, then the
+/// character in `ink` over it. A code point the font lacks draws as `?`.
+pub fn cell(mut dst: Bitmap, a: Area, x: int, y: int, cp: int, f: Font, ink: Color, paper: Color) {
+    draw_cell(mut dst, a, x, y, glyph_of(f, cp), f, ink, paper)
 }
 
 /// The same in bold: the ink also covers the pixel to the right of each that the
@@ -114,7 +128,7 @@ pub fn bold_cell(
     ink: Color,
     paper: Color,
 ) {
-    cell(mut dst, a, x, y, cp, f, ink, paper)
+    draw_cell(mut dst, a, x, y, f.count + glyph_of(f, cp), f, ink, paper)
 }
 
 /// Draw one line of characters over what is there, and answer its width.
