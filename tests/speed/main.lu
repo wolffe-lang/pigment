@@ -1,0 +1,48 @@
+//! How long a screen of characters takes: whole cells, and the same cells cut
+//! to 7 of their 8 columns, which only the general loop can draw. The two are
+//! timed in turn, and the best of each is printed, in nanoseconds a cell.
+
+use pigment
+
+const W: int = 2560
+
+const H: int = 1440
+
+fn screen(mut b: pigment.Bitmap, f: pigment.Font, across: int, turn: int) {
+    let ink = pigment.rgb(224, 224, 224)
+    let paper = pigment.rgb(16, 16, 16)
+    let all = pigment.area(b)
+    for row in 0..H / 16 {
+        for column in 0..W / 8 {
+            let here = pigment.inside(all, pigment.rect(column * 8, row * 16, across, 16))
+            let letter = 33 + (row + column + turn) % 90
+            pigment.cell(mut b, here, 0, 0, letter, f, ink, paper)
+        }
+    }
+}
+
+fn main() -> !int {
+    var b = pigment.bitmap(W, H, pigment.BGRX)?
+    let f = pigment.console_font()?
+    var whole: int = 0
+    var cut: int = 0
+    let cells = W / 8 * (H / 16)
+    for turn in 0..24 {
+        let start = os_clock_ns()
+        screen(mut b, f, 8, turn)
+        let middle = os_clock_ns()
+        screen(mut b, f, 7, turn)
+        let end = os_clock_ns()
+        // The first turn also pays for memory nobody had touched.
+        if turn == 1 || turn > 1 && middle - start < whole {
+            whole = middle - start
+        }
+        if turn == 1 || turn > 1 && end - middle < cut {
+            cut = end - middle
+        }
+    }
+    print("whole {whole / cells} cut {cut / cells} pixel {pigment.pixel(b, 9, 9)}")
+    pigment.end_bitmap(take b)
+    pigment.end_font(take f)
+    0
+}

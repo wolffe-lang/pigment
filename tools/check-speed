@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Drawing a whole character is clearly faster than drawing one that is cut.
+
+    python3 -I tools/check-speed [--tree DIR]
+
+A terminal draws almost nothing but whole cells, so they have a loop of their own. That it draws the right
+pixels is tested elsewhere; this asks whether it is still used and still fast. A time says little on a machine
+somebody else uses too, so two times are compared, taken in turn in one program: whole cells, and the same
+cells cut to 7 of their 8 columns, which the general loop draws. A whole one may take at most 7 tenths as long.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from said import errors  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / ".work" / "speed"
+LIMIT = 0.7
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    tree = p.parse_args().tree.resolve()
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "speed" / "main.lu", WORK)
+    (WORK / "pigment").symlink_to(tree)
+    got = subprocess.run([(ROOT / ".wolf-bin" / "bin" / "wolf").resolve(), "build", "--release", "main.lu", "-o", "main.bin"],
+                         cwd=WORK, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit("FAIL speed: it does not build\n" + errors(got.stdout + got.stderr))
+    best = None
+    for _ in range(3):
+        # A machine that is busy with something else may spoil one run, hardly three.
+        got = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=120)
+        m = re.match(r"whole (\d+) cut (\d+) pixel \d+$", got.stdout.strip())
+        if got.returncode != 0 or m is None:
+            raise SystemExit(f"FAIL speed: the program ended with {got.returncode}: {got.stdout}{got.stderr}")
+        whole, cut = int(m[1]), int(m[2])
+        if best is None or whole / cut < best[0] / best[1]:
+            best = whole, cut
+        if whole <= LIMIT * cut:
+            break
+    whole, cut = best
+    good = whole <= LIMIT * cut
+    print("PASS" if good else "FAIL", f"speed.cell: {whole} ns whole, {cut} ns cut: {whole / cut:.2f}, wanted at most {LIMIT}")
+    print("GREEN" if good else "RED", "speed")
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
