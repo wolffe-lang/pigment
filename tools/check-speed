@@ -6,7 +6,8 @@
 A terminal draws almost nothing but whole cells, so they have a loop of their own. That it draws the right
 pixels is tested elsewhere; this asks whether it is still used and still fast. A time says little on a machine
 somebody else uses too, so two times are compared, taken in turn in one program: whole cells, and the same
-cells cut to 7 of their 8 columns, which the general loop draws. A whole one may take at most 7 tenths as long.
+cells cut to 7 of their 8 columns, which the general loop draws. A whole one may take at most 9 tenths as long:
+with its loop it took 0.5 to 0.7, and without 1.1 to 1.2, on the machine this was written on.
 """
 import argparse
 import re
@@ -20,7 +21,7 @@ from said import errors  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "speed"
-LIMIT = 0.7
+LIMIT = 0.9
 
 
 def main():
