@@ -283,6 +283,48 @@ fn invalid(mut b: Bench) -> int {
     check.close(r)
 }
 
+// Whole cells of 8 by 16, which have a loop of their own: any bits, any two
+// words, rows up to 11 pixels apart. The blocks end where the cell ends.
+fn whole(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.glyph_whole")
+    var seed: int = 816
+    for case in 0..(if full then 4000 else 40) {
+        let step = 8 + check.below(mut seed, 4)
+        let at = check.below(mut seed, 3)
+        let from = check.below(mut seed, 3)
+        let size = at + step * 15 + 8
+        var d = rows.pixels(size)?
+        var f = rows.coverage(from + 16)?
+        var was = List[int]()
+        var bits = List[int]()
+        for i in 0..size {
+            let p = check.word(mut seed)
+            rows.put(mut d, i, p as u32)
+            (mut was).push(p)
+        }
+        for i in 0..from + 16 {
+            let v = check.below(mut seed, 256)
+            rows.put8(mut f, i, v)
+            (mut bits).push(v)
+        }
+        let ink = check.word(mut seed)
+        let paper = check.word(mut seed)
+        rows.glyph(mut d, at, step, f, from, 0, 8, 16, ink as u32, paper as u32)
+        for i in 0..size {
+            var want = was[i]
+            let x = (i - at) % step
+            if i >= at && x < 8 {
+                let on = bits[from + (i - at) / step] >> 7 - x & 1
+                want = if on == 1 then ink else paper
+            }
+            check.same(mut row, rows.peek(d, i) as int, want, case, i)
+        }
+        rows.end_pixels(take d)
+        rows.end_coverage(take f)
+    }
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var b = bench(20261225)?
@@ -304,6 +346,7 @@ fn main() -> !int {
     }
     bad += masks(mut b, full)?
     bad += invalid(mut b)
+    bad += whole(full)?
     rows.end_pixels(take b.d)
     rows.end_pixels(take b.s)
     rows.end_coverage(take b.m)

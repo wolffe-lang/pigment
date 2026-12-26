@@ -79,3 +79,4 @@ shadow.places
 shadow.extremes
 steady.memory
 store.steady
+rows.glyph_whole
