@@ -36,6 +36,10 @@ For each channel, alpha included:
 
 So a source with alpha 0 and colour 0 changes nothing, alpha 255 replaces, and an opaque destination stays opaque.
 
+**Characters.** A cell is 8 by 16 pixels. Where the glyph's bit is set the pixel is the ink over the paper, elsewhere it
+is the paper; both are stored and nothing shows through. In a bold cell the bit counts as set if it or the one to its left
+in the same cell is set, and the ink is put over the paper once.
+
 **Round corners.** Each pixel has 256 by 256 sample points, at odd multiples of 1/512 pixel. In a corner of radius r a
 sample is inside if its distance from the arc's centre is at most r. With n samples inside, the coverage is
 

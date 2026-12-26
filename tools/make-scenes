@@ -171,6 +171,11 @@ class Area:
         for i, j in cells((0, 0, 8, 16)):
             self.fill((x + i, y + j, 1, 1), over(ink, paper) if lit(code, i, j) else paper)
 
+    def bold_cell(self, x, y, code, ink, paper):
+        for i, j in cells((0, 0, 8, 16)):
+            on = lit(code, i, j) or i > 0 and lit(code, i - 1, j)
+            self.fill((x + i, y + j, 1, 1), over(ink, paper) if on else paper)
+
     def text(self, x, y, words, ink):
         for n, ch in enumerate(words):
             for i, j in cells((0, 0, 8, 16)):
@@ -444,11 +449,24 @@ def panel():
     return b
 
 
+def bold():
+    b = ramp(60, 40, BGRA)
+    a = Area(b)
+    for n, ch in enumerate("Bold@\u2588"):
+        a.bold_cell(3 + n * 8, 2, ord(ch), rgba(255, 255, 255), rgba(20, 30, 60))
+    a.bold_cell(-3, 20, ord("W"), rgba(255, 200, 0, 120), rgba(0, 80, 0, 200))
+    a.clipped((10, 23, 5, 9)).bold_cell(9, 20, ord("M"), rgba(0, 0, 0), rgba(230, 230, 230))
+    a.bold_cell(20, 20, 0x4E2D, rgba(0, 0, 0), rgba(230, 230, 230))
+    a.bold_cell(55, 30, ord("N"), rgba(0, 0, 0, 90), rgba(230, 90, 90))
+    return b
+
+
 SCENES = {
     "fills": fills,
     "tints": lambda: tints(BGRA),
     "tints_opaque": lambda: tints(BGRX),
     "words": words,
+    "bold": bold,
     "copies": lambda: copies(BGRA),
     "copies_opaque": lambda: copies(BGRX),
     "blends": lambda: blends(BGRA),
