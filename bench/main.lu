@@ -5,8 +5,8 @@
 //! makes a loop slower. It uses about 90 MB of memory.
 //!
 //! Then come whole frames of four windows, with and without round corners and
-//! shadows, making one corner and one shadow, and two screens of characters; in
-//! microseconds, once each.
+//! shadows, making one corner and one shadow, and three screens of characters;
+//! in microseconds, once each.
 //!
 //! The last lines time whole calls on pixels in a file, as two programs that
 //! share one would make them. For that it makes one file of 15 MB where it is
@@ -159,7 +159,7 @@ fn time_call(
     spent / calls
 }
 
-const FRAMES: int = 8
+const FRAMES: int = 9
 
 fn frame_name(kind: int) -> str {
     match kind {
@@ -170,7 +170,8 @@ fn frame_name(kind: int) -> str {
         4 => "make_corner",
         5 => "make_shadow",
         6 => "cells",
-        _ => "letters",
+        7 => "letters",
+        _ => "bold_cells",
     }
 }
 
@@ -208,16 +209,20 @@ fn windows(
     out
 }
 
-// A screen of 28,800 characters, by `cell` or by `text`, as a program draws them.
-fn letters(mut out: pigment.Bitmap, f: pigment.Font, cells: bool, turn: int) {
+// A screen of 28,800 characters, by `cell`, `text` or `bold_cell`.
+fn letters(mut out: pigment.Bitmap, f: pigment.Font, kind: int, turn: int) {
     let a = pigment.area(out)
     let ink = pigment.rgb(224, 224, 224)
     let paper = pigment.rgb(16, 16, 16)
     for row in 0..H / 16 {
-        if cells {
+        if kind != 7 {
             for column in 0..W / 8 {
                 let letter = 33 + (row + column + turn) % 90
-                pigment.cell(mut out, a, column * 8, row * 16, letter, f, ink, paper)
+                if kind == 6 {
+                    pigment.cell(mut out, a, column * 8, row * 16, letter, f, ink, paper)
+                } else {
+                    pigment.bold_cell(mut out, a, column * 8, row * 16, letter, f, ink, paper)
+                }
             }
         } else {
             for part in 0..W / 64 {
@@ -260,7 +265,7 @@ fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
                         }
                         pigment.compose(mut r, mut out, black, layers, damage, 1)?
                     } else if kind >= 6 {
-                        letters(mut out, f, kind == 6, turns)
+                        letters(mut out, f, kind, turns)
                     } else {
                         // New room each time, so that nothing is ready.
                         var k = pigment.shapes(18)?
