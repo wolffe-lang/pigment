@@ -1,0 +1,12 @@
+//! A program as another repository would write it: it draws one thing with the
+//! public calls. tools/check-consumer builds it with every warning refused.
+
+use pigment
+
+fn main() -> !int {
+    var b = pigment.bitmap(16, 16, pigment.BGRX)?
+    pigment.fill(mut b, pigment.area(b), pigment.rect(2, 2, 4, 4), pigment.rgb(10, 20, 30))
+    print("{pigment.pixel(b, 3, 3)}")
+    pigment.end_bitmap(take b)
+    0
+}

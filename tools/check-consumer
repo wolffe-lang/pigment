@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""A program that uses pigment builds with every warning refused.
+
+    python3 -I tools/check-consumer [--tree DIR]
+
+wolf warns about the library's own source when it builds a program that uses it. Whoever builds with
+`--deny-warnings` would then be stopped by something here that they cannot change. So a small program is built
+that way, with the library linked in as a directory, and run.
+"""
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / ".work" / "consumer"
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tree", type=Path, default=ROOT)
+    tree = p.parse_args().tree.resolve()
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "consumer" / "main.lu", WORK)
+    (WORK / "pigment").symlink_to(tree)
+    wolf = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+    got = subprocess.run([wolf, "build", "--release", "--deny-warnings", "main.lu", "-o", "main.bin"], cwd=WORK,
+                         capture_output=True, text=True)
+    said = (got.stdout + got.stderr).strip()
+    trouble = ""
+    if got.returncode != 0 or said:
+        heads = [x for x in said.splitlines() if x.startswith(("warning", "error", "wolf"))]
+        trouble = f"the build ended with {got.returncode} and said:\n    " + "\n    ".join(heads or said.splitlines()[:20])
+    else:
+        ran = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=60)
+        if (ran.returncode, ran.stdout) != (0, f"{0xFF0A141E}\n"):
+            trouble = f"the program ended with {ran.returncode} and printed {ran.stdout!r}"
+    print(f"FAIL consumer: {trouble}" if trouble else "PASS consumer: built with no warning, and ran")
+    print("RED" if trouble else "GREEN", "consumer")
+    return 1 if trouble else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
