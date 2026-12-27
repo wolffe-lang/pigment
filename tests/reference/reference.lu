@@ -160,3 +160,147 @@ pub fn shadow(all: List[int], w: int, h: int, radius: int, soft: int) -> List[in
     }
     out
 }
+
+// n / d to the nearest integer, a half going up, for any n and a d above 0.
+fn near(n: int, d: int) -> int {
+    let m = 2 * n + d
+    if m >= 0 then m / (2 * d) else -((2 * d - 1 - m) / (2 * d))
+}
+
+fn size(v: int) -> int {
+    if v < 0 then -v else v
+}
+
+/// The lines of a path, closed, four numbers a line: from and to. The path is
+/// a list of steps, each a number for its kind and then its positions: 0 move,
+/// 1 line, 2 curve with one handle, 3 curve with two, 4 close.
+pub fn path_lines(steps: List[int]) -> List[int] {
+    var out = List[int]()
+    var i: int = 0
+    var sx: int = 0
+    var sy: int = 0
+    var x: int = 0
+    var y: int = 0
+    while i < steps.len {
+        let kind = steps[i]
+        if kind == 0 || kind == 4 {
+            // What was left open is closed here too; a line of no length does no harm.
+            for v in [x, y, sx, sy] {
+                (mut out).push(v)
+            }
+            if kind == 0 {
+                sx = steps[i + 1]
+                sy = steps[i + 2]
+            }
+            x = sx
+            y = sy
+            i += if kind == 0 then 3 else 1
+            continue
+        }
+        // Every kind as a curve with two handles over a common divisor.
+        var px = [x]
+        var py = [y]
+        for k in 0..kind {
+            (mut px).push(steps[i + 1 + k * 2])
+            (mut py).push(steps[i + 2 + k * 2])
+        }
+        var d: int = 0
+        for k in 2..px.len {
+            for v in [px[k - 2] - 2 * px[k - 1] + px[k], py[k - 2] - 2 * py[k - 1] + py[k]] {
+                if size(v) > d {
+                    d = size(v)
+                }
+            }
+        }
+        if kind == 3 {
+            d = d * 3
+        }
+        var n: int = 1
+        while kind > 1 && n < 256 && d > 64 * n * n {
+            n = n * 2
+        }
+        for t in 1..=n {
+            // Halving between neighbours, all over n once more each time.
+            var qx = copy px
+            var qy = copy py
+            var over: int = 1
+            while qx.len > 1 {
+                var rx = List[int]()
+                var ry = List[int]()
+                for k in 1..qx.len {
+                    (mut rx).push(qx[k - 1] * (n - t) + qx[k] * t)
+                    (mut ry).push(qy[k - 1] * (n - t) + qy[k] * t)
+                }
+                qx = copy rx
+                qy = copy ry
+                over = over * n
+            }
+            let nx = near(qx[0], over)
+            let ny = near(qy[0], over)
+            for v in [x, y, nx, ny] {
+                (mut out).push(v)
+            }
+            x = nx
+            y = ny
+        }
+        i += 1 + kind * 2
+    }
+    for v in [x, y, sx, sy] {
+        (mut out).push(v)
+    }
+    out
+}
+
+/// Coverage of w by h pixels, rows from the top.
+pub fn path_covers(lines: List[int], w: int, h: int, even_odd: bool) -> List[int] {
+    var total = List[int]()
+    for _ in 0..w * h {
+        (mut total).push(0)
+    }
+    for line in 0..h * 32 {
+        let y = line * 8 + 4
+        var xs = List[int]()
+        var ways = List[int]()
+        for k in 0..lines.len / 4 {
+            let down = lines[k * 4 + 1] < lines[k * 4 + 3]
+            let a = if down then k * 4 else k * 4 + 2
+            let b = if down then k * 4 + 2 else k * 4
+            if lines[a + 1] <= y && y < lines[b + 1] {
+                let run = (lines[b] - lines[a]) * (y - lines[a + 1])
+                (mut xs).push(lines[a] + near(run, lines[b + 1] - lines[a + 1]))
+                (mut ways).push(if down then 1 else -1)
+            }
+        }
+        // The next crossing to the right each time, and all at its place at once.
+        var passed: int = 0
+        var at: int = -4611686018427387904
+        for _ in 0..xs.len {
+            var next: int = 4611686018427387904
+            for x in xs {
+                if x > at && x < next {
+                    next = x
+                }
+            }
+            if if even_odd then passed % 2 != 0 else passed != 0 {
+                for i in 0..w {
+                    let left = if at > i * 256 then at else i * 256
+                    let right = if next < i * 256 + 256 then next else i * 256 + 256
+                    if right > left {
+                        total[line / 32 * w + i] += right - left
+                    }
+                }
+            }
+            for k in 0..xs.len {
+                if xs[k] == next {
+                    passed += ways[k]
+                }
+            }
+            at = next
+        }
+    }
+    var out = List[int]()
+    for t in total {
+        (mut out).push((510 * t + 8192) / 16384)
+    }
+    out
+}

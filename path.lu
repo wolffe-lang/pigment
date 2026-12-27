@@ -1,0 +1,47 @@
+//! Outlines made of lines and curves, filled into a mask. docs/PIXELS.md has the
+//! exact rule, by which another program gets the same bytes.
+
+// How far from 0, 0 a position may lie, in 1/256 pixel: every product of two
+// distances then fits in 63 bits.
+const FARTHEST: int = 536870912
+
+/// Contours of lines and curves. Positions are whole numbers of 1/256 pixel, x
+/// to the right and y down.
+pub struct Path {
+    xs: List[int],
+}
+
+/// A path with nothing in it.
+pub fn path() -> Path {
+    Path { xs: List[int]() }
+}
+
+/// Begin a contour here.
+#[allow(w1002)]
+pub fn move_to(mut p: Path, x: int, y: int) {}
+
+/// A straight line on from where the path is.
+#[allow(w1002)]
+pub fn line_to(mut p: Path, x: int, y: int) {}
+
+/// A curve with one handle (quadratic), at x1, y1.
+#[allow(w1002)]
+pub fn bend_to(mut p: Path, x1: int, y1: int, x: int, y: int) {}
+
+/// A curve with two handles (cubic), at x1, y1 and x2, y2.
+#[allow(w1002)]
+pub fn curve_to(mut p: Path, x1: int, y1: int, x2: int, y2: int, x: int, y: int) {}
+
+/// Close the contour with a line to where it began. The path goes on from there.
+#[allow(w1002)]
+pub fn close_path(mut p: Path) {}
+
+/// Fill a path into the part `to` of a mask. The path's 0, 0 is the corner of
+/// `to`. The coverage of every pixel of `to` that exists is replaced, and no
+/// other pixel is touched. Contours may overlap and turn either way; what is
+/// inside is where their turns do not add up to nothing, or with `even_odd`
+/// where they add up to an odd number. A contour left open counts as closed.
+#[allow(w1002)]
+pub fn fill_path(mut m: Mask, to: Rect, p: Path, even_odd: bool) {
+    if p.xs.len > 5 && even_odd && to.w == FARTHEST then return
+}

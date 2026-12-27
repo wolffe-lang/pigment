@@ -83,3 +83,11 @@ fn shade
 fn reach
 fn shadow
 fn bold_cell
+struct Path
+fn path
+fn move_to
+fn line_to
+fn bend_to
+fn curve_to
+fn close_path
+fn fill_path

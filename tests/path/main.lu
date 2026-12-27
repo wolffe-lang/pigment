@@ -1,0 +1,247 @@
+//! Paths filled into a mask, judged against the written rule.
+
+use check
+use pigment
+use reference
+
+const W: int = 14
+
+const H: int = 11
+
+fn build(steps: List[int]) -> pigment.Path {
+    var p = pigment.path()
+    var i: int = 0
+    while i < steps.len {
+        match steps[i] {
+            0 => pigment.move_to(mut p, steps[i + 1], steps[i + 2]),
+            1 => pigment.line_to(mut p, steps[i + 1], steps[i + 2]),
+            2 => pigment.bend_to(mut p, steps[i + 1], steps[i + 2], steps[i + 3], steps[i + 4]),
+            3 =>
+                pigment.curve_to(
+                    mut p,
+                    steps[i + 1],
+                    steps[i + 2],
+                    steps[i + 3],
+                    steps[i + 4],
+                    steps[i + 5],
+                    steps[i + 6],
+                ),
+            _ => pigment.close_path(mut p),
+        }
+        i += if steps[i] == 4 then 1 else if steps[i] == 0 then 3 else 1 + steps[i] * 2
+    }
+    p
+}
+
+// A mask that already holds something, a path in a part of it, and nothing
+// else changed. The answer is how many pixels are partly covered.
+fn one(
+    mut row: check.Row,
+    steps: List[int],
+    to: pigment.Rect,
+    even_odd: bool,
+    case: int,
+) -> int ! pigment.BitmapError {
+    var m = pigment.mask(W, H)?
+    pigment.cover(mut m, pigment.rect(0, 0, W, H), 77)
+    let p = build(steps)
+    pigment.fill_path(mut m, to, p, even_odd)
+    let want = reference.path_covers(reference.path_lines(steps), to.w, to.h, even_odd)
+    var between: int = 0
+    for y in 0..H {
+        for x in 0..W {
+            let v = if pigment.contains(to, x, y) {
+                want[(y - to.y) * to.w + x - to.x]
+            } else {
+                77
+            }
+            check.same(mut row, pigment.coverage(m, x, y), v, case, y * 100 + x)
+            if v > 0 && v < 255 && v != 77 {
+                between += 1
+            }
+        }
+    }
+    pigment.end_mask(take m)
+    between
+}
+
+// Generated contours, some left open, reaching past every side of the part, and
+// parts that reach past the mask.
+fn shapes(full: bool, curves: bool) -> int ! pigment.BitmapError {
+    var row = check.row(if curves then "path.curve" else "path.fill")
+    var seed: int = if curves then 909 else 808
+    var between: int = 0
+    let rounds: int = if full then 600 else 5
+    for case in 0..rounds {
+        let w = 1 + check.below(mut seed, 10)
+        let h = 1 + check.below(mut seed, 8)
+        let to = pigment.rect(check.below(mut seed, 8) - 2, check.below(mut seed, 7) - 2, w, h)
+        var steps = List[int]()
+        for _ in 0..1 + check.below(mut seed, 3) {
+            (mut steps).push(0)
+            for k in 0..3 + check.below(mut seed, 4) {
+                let kind = if k == 0 then 1 else if curves then 1 + check.below(mut seed, 3) else 1
+                if k > 0 {
+                    (mut steps).push(kind)
+                }
+                for _ in 0..kind {
+                    (mut steps).push(check.below(mut seed, w * 256 + 1024) - 512)
+                    (mut steps).push(check.below(mut seed, h * 256 + 1024) - 512)
+                }
+            }
+            if check.below(mut seed, 2) == 0 {
+                (mut steps).push(4)
+            }
+        }
+        between += one(mut row, steps, to, case % 2 == 1, case)?
+    }
+    check.same(mut row, if between > rounds * 3 then 1 else 0, 1, between, rounds)
+    check.close(row)
+}
+
+fn filled(steps: List[int], even_odd: bool) -> pigment.Mask ! pigment.BitmapError {
+    var m = pigment.mask(W, H)?
+    let p = build(steps)
+    pigment.fill_path(mut m, pigment.rect(0, 0, W, H), p, even_odd)
+    m
+}
+
+// Worked out by hand: a box from 1/4 to 3 1/2 pixels across and 1 to 2 1/8 down;
+// two boxes that overlap, turning alike and against each other, by both rules.
+fn by_hand() -> int ! pigment.BitmapError {
+    var row = check.row("path.by_hand")
+    let part: int = 191
+    let half: int = 128
+    var m = filled([0, 64, 256, 1, 896, 256, 1, 896, 544, 1, 64, 544, 4], false)?
+    for y in 0..4 {
+        for x in 0..5 {
+            // An eighth of a row is 4 of its 32 sample lines.
+            let across = if x == 0 then 192 else if x < 3 then 256 else if x == 3 then 128 else 0
+            let lines = if y == 1 then 32 else if y == 2 then 4 else 0
+            let v = (510 * across * lines + 8192) / 16384
+            check.same(mut row, pigment.coverage(m, x, y), v, 0, y * 100 + x)
+        }
+    }
+    check.same(mut row, pigment.coverage(m, 0, 1), part, 0, 1)
+    check.same(mut row, pigment.coverage(m, 3, 1), half, 0, 2)
+    pigment.end_mask(take m)
+    let first = [0, 0, 0, 1, 1024, 0, 1, 1024, 1024, 1, 0, 1024, 4]
+    let alike = [0, 512, 512, 1, 1536, 512, 1, 1536, 1536, 1, 512, 1536, 4]
+    let against = [0, 512, 512, 1, 512, 1536, 1, 1536, 1536, 1, 1536, 512, 4]
+    for kind in 0..4 {
+        var both = copy first
+        let second = if kind % 2 == 0 then copy alike else copy against
+        for v in second {
+            (mut both).push(v)
+        }
+        m = filled(both, kind >= 2)?
+        // Alike and not zero: all of both. Otherwise the shared part is a hole.
+        check.same(mut row, pigment.coverage(m, 2, 2), if kind == 0 then 255 else 0, 1, kind)
+        check.same(mut row, pigment.coverage(m, 3, 3), if kind == 0 then 255 else 0, 2, kind)
+        check.same(mut row, pigment.coverage(m, 0, 0), 255, 3, kind)
+        check.same(mut row, pigment.coverage(m, 5, 5), 255, 4, kind)
+        check.same(mut row, pigment.coverage(m, 5, 1), 0, 5, kind)
+        pigment.end_mask(take m)
+    }
+    check.close(row)
+}
+
+// Two triangles that share a side: together they cover a box, no more or less
+// than rounding each of them can make.
+fn shared_side(full: bool) -> int ! pigment.BitmapError {
+    var row = check.row("path.shared_side")
+    var seed: int = 5150
+    for case in 0..(if full then 200 else 4) {
+        let a = check.below(mut seed, 2560)
+        let b = check.below(mut seed, 2560)
+        let left = [0, 0, 0, 1, a, 0, 1, b, 2560, 1, 0, 2560, 4]
+        let right = [0, a, 0, 1, 2560, 0, 1, 2560, 2560, 1, b, 2560, 4]
+        var m = filled(left, false)?
+        var n = filled(right, false)?
+        for y in 0..10 {
+            for x in 0..10 {
+                let both = pigment.coverage(m, x, y) + pigment.coverage(n, x, y)
+                check.same(mut row, if both >= 254 && both <= 256 then 1 else 0, 1, case, both)
+            }
+        }
+        pigment.end_mask(take m)
+        pigment.end_mask(take n)
+    }
+    check.close(row)
+}
+
+// Drawing on after closing begins at the contour's first point; a second move
+// with nothing drawn takes the place of the first; open or closed is the same.
+fn steps_kept() -> int ! pigment.BitmapError {
+    var row = check.row("path.steps")
+    let to = pigment.rect(1, 1, 9, 8)
+    for steps in [
+        [0, 300, 300, 1, 1200, 300, 1, 1200, 1200, 4, 1, 300, 1700, 1, 900, 1500],
+        [0, 9, 9, 0, 300, 300, 1, 1200, 300, 1, 1200, 1200],
+        [0, 300, 300, 1, 1200, 300, 1, 1200, 1200, 4],
+        [0, 300, 300, 4, 0, 500, 500, 1, 700, 1900, 1, 1800, 100, 4, 4],
+        [0, 300, 300, 2, 2200, 300, 300, 300, 3, 300, 1900, 1900, 300, 300, 300],
+    ] {
+        let _ = one(mut row, steps, to, false, 0)?
+    }
+    check.close(row)
+}
+
+// Ends of the range, and nothing at all.
+fn extremes() -> int ! pigment.BitmapError {
+    var row = check.row("path.extremes")
+    let far: int = 536870912
+    let to = pigment.rect(2, 1, 9, 8)
+    for steps in [
+        [0, -far, -far, 1, far, -far, 1, far, far, 1, -far, far, 4],
+        [0, -far, -far, 1, far, far, 1, -far, far, 4],
+        [0, far, far, 1, -far + 1, -far, 1, 700, 3, 4],
+        [0, -far, 300, 3, far, -far, -far, far, far, 301, 1, far, far],
+        [0, -far, -far, 2, far, -far, far, far],
+        [0, 5, 5, 0, 6, 6],
+        [0, 0, 100, 1, 2000, 100],
+        [0, 700, 0, 1, 700, 2000],
+    ] {
+        let _ = one(mut row, steps, to, false, 0)?
+        let _ = one(mut row, steps, to, true, 1)?
+    }
+    // No pixels to fill, or none that exist.
+    var m = pigment.mask(W, H)?
+    pigment.cover(mut m, pigment.rect(0, 0, W, H), 77)
+    let all = build([0, -far, -far, 1, far, -far, 1, far, far, 1, -far, far, 4])
+    let high: int = 9223372036854775807
+    for r in [
+        pigment.rect(3, 3, 0, 5),
+        pigment.rect(3, 3, 5, -1),
+        pigment.rect(W, 0, 5, 5),
+        pigment.rect(high, high, high, high),
+        pigment.rect(-high, 0, 5, 5),
+    ] {
+        pigment.fill_path(mut m, r, all, false)
+    }
+    for i in 0..W * H {
+        check.same(mut row, pigment.coverage(m, i % W, i / W), 77, 2, i)
+    }
+    // The mask lies so far from the part's corner that no path can reach it.
+    pigment.fill_path(mut m, pigment.rect(-high / 2, 0, high, 1), all, false)
+    for i in 0..W * H {
+        check.same(mut row, pigment.coverage(m, i % W, i / W), if i < W then 0 else 77, 3, i)
+    }
+    pigment.end_mask(take m)
+    var none = pigment.mask(0, 0)?
+    pigment.fill_path(mut none, pigment.rect(0, 0, 4, 4), all, false)
+    pigment.end_mask(take none)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let one = shapes(full, false)?
+    let two = shapes(full, true)?
+    let three = by_hand()?
+    let four = shared_side(full)?
+    let five = steps_kept()?
+    let six = extremes()?
+    print("DONE path")
+    if one + two + three + four + five + six == 0 then 0 else 1
+}

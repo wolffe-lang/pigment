@@ -82,3 +82,9 @@ store.steady
 rows.glyph_whole
 text.bold_cell
 text.bold_glyphs
+path.fill
+path.curve
+path.by_hand
+path.shared_side
+path.steps
+path.extremes

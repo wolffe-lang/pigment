@@ -66,6 +66,23 @@ fn main() -> !int {
             pigment.compose(mut q, mut b, pigment.rgb(0, 0, 0), [copy l], [copy r], 1)?
             pigment.end_renderer(take q)
         },
+        "path.nowhere" => {
+            var p = pigment.path()
+            pigment.line_to(mut p, 5, 5)
+        },
+        "path.close_nowhere" => {
+            var p = pigment.path()
+            pigment.close_path(mut p)
+        },
+        "path.far" => {
+            var p = pigment.path()
+            pigment.move_to(mut p, 0, 536870913)
+        },
+        "path.far_handle" => {
+            var p = pigment.path()
+            pigment.move_to(mut p, 0, 0)
+            pigment.curve_to(mut p, 1, 1, -536870913, 0, 3, 3)
+        },
         "over.alpha" => pigment.over(mut b, a, 0, 0, s, r, 256),
         "over.alpha_unseen" => pigment.over(mut b, a, 90, 0, s, r, -1),
         _ => {},

@@ -397,6 +397,120 @@ fn panel(f: pigment.Font) -> () ! pigment.BitmapError {
     finish("panel", take b, pigment.BGRA)
 }
 
+fn contour(mut p: pigment.Path, at: List[int]) {
+    pigment.move_to(mut p, at[0], at[1])
+    for i in 1..at.len / 2 {
+        pigment.line_to(mut p, at[i * 2], at[i * 2 + 1])
+    }
+}
+
+fn round_letter(mut p: pigment.Path, at: List[int]) {
+    pigment.move_to(mut p, at[0], at[1])
+    for i in 0..4 {
+        let k = 2 + i * 4
+        pigment.bend_to(mut p, at[k], at[k + 1], at[k + 2], at[k + 3])
+    }
+    pigment.close_path(mut p)
+}
+
+// Fill a path into its place in the mask, and stamp that place.
+fn put_path(
+    mut b: pigment.Bitmap,
+    mut m: pigment.Mask,
+    to: pigment.Rect,
+    p: pigment.Path,
+    even_odd: bool,
+    c: pigment.Color,
+) {
+    pigment.fill_path(mut m, to, p, even_odd)
+    let a = pigment.area(b)
+    pigment.stamp(mut b, a, to.x, to.y, m, to, c)
+}
+
+fn paths() -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(64, 48, pigment.BGRX)?
+    let a = pigment.area(b)
+    pigment.fill(mut b, a, pigment.rect(0, 0, 64, 48), pigment.rgb(240, 236, 226))
+    var m = pigment.mask(64, 48)?
+    pigment.cover(mut m, pigment.rect(0, 0, 64, 48), 200)
+    var p = pigment.path()
+    round_letter(
+        mut p,
+        [
+            1280,
+            100,
+            2500,
+            100,
+            2500,
+            1500,
+            2500,
+            2900,
+            1280,
+            2900,
+            60,
+            2900,
+            60,
+            1500,
+            60,
+            100,
+            1280,
+            100,
+        ],
+    )
+    round_letter(
+        mut p,
+        [
+            1280,
+            700,
+            700,
+            700,
+            700,
+            1500,
+            700,
+            2300,
+            1280,
+            2300,
+            1860,
+            2300,
+            1860,
+            1500,
+            1860,
+            700,
+            1280,
+            700,
+        ],
+    )
+    put_path(mut b, mut m, pigment.rect(2, 2, 11, 13), p, false, pigment.rgb(20, 20, 30))
+    p = pigment.path()
+    contour(mut p, [100, 1000, 3900, 700, 3900, 1700, 100, 2000])
+    pigment.close_path(mut p)
+    contour(mut p, [1500, 100, 2500, 100, 2600, 3200, 1400, 3200])
+    put_path(mut b, mut m, pigment.rect(16, 2, 16, 13), p, false, pigment.rgb(160, 30, 60))
+    p = pigment.path()
+    contour(mut p, [100, 1000, 3900, 700, 3900, 1700, 100, 2000])
+    contour(mut p, [1500, 100, 1400, 3200, 2600, 3200, 2500, 100])
+    put_path(mut b, mut m, pigment.rect(34, 2, 16, 13), p, false, pigment.rgb(30, 110, 60))
+    p = pigment.path()
+    contour(mut p, [2000, 80, 3150, 3700, 100, 1450, 3900, 1450, 850, 3700])
+    let amber = pigment.rgb(190, 120, 0)
+    put_path(mut b, mut m, pigment.rect(2, 18, 16, 15), p, false, amber)
+    put_path(mut b, mut m, pigment.rect(20, 18, 16, 15), p, true, amber)
+    p = pigment.path()
+    pigment.move_to(mut p, 2050, 3700)
+    pigment.curve_to(mut p, -900, 1900, 400, -300, 2050, 900)
+    pigment.curve_to(mut p, 3700, -300, 5000, 1900, 2050, 3700)
+    pigment.close_path(mut p)
+    let navy = pigment.rgb(0, 0, 90)
+    put_path(mut b, mut m, pigment.rect(38, 18, 16, 15), p, false, pigment.rgba(200, 20, 40, 170))
+    put_path(mut b, mut m, pigment.rect(56, 34, 20, 20), p, false, navy)
+    put_path(mut b, mut m, pigment.rect(-6, 36, 16, 15), p, false, navy)
+    p = pigment.path()
+    contour(mut p, [-3000, 1100, 9000, 1000, 9000, 1060, -3000, 1160])
+    put_path(mut b, mut m, pigment.rect(14, 36, 30, 9), p, false, pigment.rgb(0, 0, 0))
+    pigment.end_mask(take m)
+    finish("paths", take b, pigment.BGRX)
+}
+
 fn rounds(name: str, format: int) -> () ! pigment.BitmapError {
     var b = pigment.bitmap(56, 40, format)?
     let a = pigment.area(b)
@@ -485,6 +599,7 @@ fn main() -> !int {
         masks()?
         moved()?
         panel(f)?
+        paths()?
         rounds("rounds", pigment.BGRA)?
         rounds("rounds_opaque", pigment.BGRX)?
         tints("tints", pigment.BGRA)?
