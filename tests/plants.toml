@@ -497,7 +497,7 @@ name = "forget how far into a mask the part begins"
 file = "draw.lu"
 within = "pub fn stamp("
 gate = "scenes"
-edits = [["(f.y + i) * m.w + f.x", "i * m.w"]]
+edits = [["f.y * m.w + f.x", "0"]]
 red = ["scenes.masks"]
 
 [[plant]]
@@ -881,3 +881,24 @@ file = "path.lu"
 within = "pub fn clear_path("
 edits = [["(mut p.first).clear()", ""]]
 red = ["path.steps"]
+
+[[plant]]
+name = "stamp every row from the first row's coverage"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [["(ma + (y * across) as u64)", "ma"]]
+red = ["rows.stamp_rows", "draw.stamp"]
+
+[[plant]]
+name = "check only the first row of a stamp"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [["pixels_at(d, at, pixels)", "pixels_at(d, at, n)"], ["coverage_at(m, from, bytes)", "coverage_at(m, from, n)"]]
+red = ["stamp.rows_after", "stamp.rows_source"]
+
+[[plant]]
+name = "let the rows of a stamp go backwards"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [[" && step >= n && across >= n", ""]]
+red = ["stamp.step", "stamp.across"]

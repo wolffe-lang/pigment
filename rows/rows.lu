@@ -312,17 +312,24 @@ pub(pkg) fn stamp(
     word: u32,
     set_d: u32,
 ) {
-    let da = pixels_at(d, at, n)
-    let ma = coverage_at(m, from, n)
-    apart(da, n * 4, ma, n)
+    assert(n >= 0 && h >= 0 && step >= n && across >= n)
+    if n == 0 || h == 0 then return
+    let pixels = (h - 1) * step + n
+    let bytes = (h - 1) * across + n
+    let da = pixels_at(d, at, pixels)
+    let ma = coverage_at(m, from, bytes)
+    apart(da, pixels * 4, ma, bytes)
     let p = word as wrapping[u32]
-    // # Safety: both ranges are checked (1) and share nothing (2).
+    // # Safety: from the first pixel of the first row to the last of the last,
+    // both ranges are checked (1) and share nothing (2).
     unsafe {
-        let dst = da as *u32
-        let cov = ma as *u8
-        for i in 0..n {
-            let q = scaled(p, cov[i] as wrapping[u32])
-            dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+        for y in 0..h {
+            let dst = (da + (y * step * 4) as u64) as *u32
+            let cov = (ma + (y * across) as u64) as *u8
+            for i in 0..n {
+                let q = scaled(p, cov[i] as wrapping[u32])
+                dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+            }
         }
     }
 }

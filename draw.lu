@@ -84,21 +84,18 @@ pub fn over(mut dst: Bitmap, a: Area, x: int, y: int, src: Bitmap, part: Rect, a
 /// Blend a colour over the bitmap through `part` of a mask.
 pub fn stamp(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, c: Color) {
     let f = fit(a, x, y, part, m.w, m.h)
-    let set = top_byte(dst)
-    for i in 0..f.h {
-        rows.stamp(
-            mut dst.px,
-            (f.top + i) * dst.w + f.left,
-            f.w,
-            m.cov,
-            (f.y + i) * m.w + f.x,
-            f.w,
-            f.w,
-            1,
-            c.word as u32,
-            set,
-        )
-    }
+    rows.stamp(
+        mut dst.px,
+        f.top * dst.w + f.left,
+        dst.w,
+        m.cov,
+        f.y * m.w + f.x,
+        m.w,
+        f.w,
+        f.h,
+        c.word as u32,
+        top_byte(dst),
+    )
 }
 
 /// Move the pixels of `r` by dx, dy. Only pixels that start and end inside the
