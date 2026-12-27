@@ -396,7 +396,7 @@ fn run(mut r: Renderer, mut out: Bitmap, back: Color, s: Step) {
             let at = (s.y + i) * out.w + s.x
             let mask = in_corner(place, radius, s.corner, s.x - square.x, s.y + i - square.y)
             if one {
-                rows.stamp(mut out.px, at, r.shapes.cov, mask, s.w, word, set)
+                rows.stamp(mut out.px, at, s.w, r.shapes.cov, mask, s.w, s.w, 1, word, set)
             } else {
                 rows.over_through(
                     mut out.px,

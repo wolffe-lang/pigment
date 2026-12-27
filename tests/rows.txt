@@ -16,6 +16,7 @@ rows.over_faded
 rows.over_faded.opaque
 rows.tint
 rows.stamp
+rows.stamp_rows
 rows.glyph
 rows.glyph_over
 rows.fill8

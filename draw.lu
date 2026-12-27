@@ -89,9 +89,12 @@ pub fn stamp(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, c: C
         rows.stamp(
             mut dst.px,
             (f.top + i) * dst.w + f.left,
+            f.w,
             m.cov,
             (f.y + i) * m.w + f.x,
             f.w,
+            f.w,
+            1,
             c.word as u32,
             set,
         )

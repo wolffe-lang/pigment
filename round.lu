@@ -220,9 +220,12 @@ fn stamp_corners(mut dst: Bitmap, a: Area, k: Shapes, at: Rect, from: int, r: in
             rows.stamp(
                 mut dst.px,
                 y * dst.w + p.x,
+                p.w,
                 k.cov,
                 in_corner(from, r, i, p.x - squares[i].x, y - squares[i].y),
                 p.w,
+                p.w,
+                1,
                 c.word as u32,
                 set,
             )

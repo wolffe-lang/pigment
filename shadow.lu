@@ -166,7 +166,7 @@ fn shade_part(mut dst: Bitmap, p: Rect, mut k: Shapes, s: Round, soft: int, word
                     rows.tint(mut dst.px, at, n, faded(word, m) as u32, set)
                 } else {
                     let from = line + across[i].from + x - across[i].start
-                    rows.stamp(mut dst.px, at, k.shade_cov, from, n, word as u32, set)
+                    rows.stamp(mut dst.px, at, n, k.shade_cov, from, n, n, 1, word as u32, set)
                 }
             }
         }

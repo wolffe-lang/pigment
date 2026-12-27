@@ -154,7 +154,7 @@ fn one(kind: int, mut b: Bench, mut r: check.Row, at: int, from: int, count: int
         11 => rows.over_faded(mut b.d, at, b.s, from, n, k, 0, 0),
         12 => rows.over_faded(mut b.d, at, b.s, from, n, k, op, op),
         13 => rows.tint(mut b.d, at, n, w, 0),
-        14 => rows.stamp(mut b.d, at, b.m, from, n, w, 0),
+        14 => rows.stamp(mut b.d, at, n, b.m, from, n, n, 1, w, 0),
         15 => rows.glyph(mut b.d, at, 9, b.m, from, left, n, tall, w, o),
         _ => rows.glyph_over(mut b.d, at, 9, b.m, from, left, n, tall, w, 0),
     }
@@ -257,7 +257,7 @@ fn invalid(mut b: Bench) -> int {
             0 => rows.over(mut b.d, 9, b.s, 9, 20, 0, 0),
             1 => rows.over_faded(mut b.d, 9, b.s, 9, 20, 77, 0, 0),
             2 => rows.tint(mut b.d, 9, 20, word as u32, 0),
-            3 => rows.stamp(mut b.d, 9, b.m, 9, 20, word as u32, 0),
+            3 => rows.stamp(mut b.d, 9, 20, b.m, 9, 20, 20, 1, word as u32, 0),
             _ => {
                 for i in 0..4 {
                     rows.put8(mut b.m, i, 255)
@@ -325,6 +325,51 @@ fn whole(full: bool) -> int ! {no_memory} {
     check.close(row)
 }
 
+// Rectangles stamped at once, in blocks that end where the last row ends. What
+// lies between the rows stays.
+fn stamped(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.stamp_rows")
+    var seed: int = 1616
+    for case in 0..(if full then 4000 else 30) {
+        let n = check.below(mut seed, 12)
+        let h = check.below(mut seed, 6)
+        let step = n + check.below(mut seed, 4)
+        let across = n + check.below(mut seed, 4)
+        let at = check.below(mut seed, 3)
+        let from = check.below(mut seed, 3)
+        let none = n == 0 || h == 0
+        let size = at + (if none then 0 else step * (h - 1) + n)
+        let bytes = from + (if none then 0 else across * (h - 1) + n)
+        var d = rows.pixels(size)?
+        var m = rows.coverage(bytes)?
+        var was = List[int]()
+        var cov = List[int]()
+        for i in 0..size {
+            let v = check.word(mut seed)
+            rows.put(mut d, i, v as u32)
+            (mut was).push(v)
+        }
+        for i in 0..bytes {
+            let v = check.below(mut seed, 256)
+            rows.put8(mut m, i, v)
+            (mut cov).push(v)
+        }
+        let ink = check.word(mut seed)
+        rows.stamp(mut d, at, step, m, from, across, n, h, ink as u32, 0)
+        for i in 0..size {
+            var want = was[i]
+            if i >= at && (i - at) % step < n {
+                let c = cov[from + (i - at) / step * across + (i - at) % step]
+                want = reference.over(reference.scaled(ink, c), want)
+            }
+            check.same(mut row, rows.peek(d, i) as int, want, case, i)
+        }
+        rows.end_pixels(take d)
+        rows.end_coverage(take m)
+    }
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var b = bench(20261225)?
@@ -347,6 +392,7 @@ fn main() -> !int {
     bad += masks(mut b, full)?
     bad += invalid(mut b)
     bad += whole(full)?
+    bad += stamped(full)?
     rows.end_pixels(take b.d)
     rows.end_pixels(take b.s)
     rows.end_coverage(take b.m)

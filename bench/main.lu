@@ -91,7 +91,7 @@ fn frame(kind: int, mut p: Pictures, turn: int) {
             },
             7 => rows.over_faded(mut p.d, at, p.s, at, W, 200, 0, set),
             8 => rows.tint(mut p.d, at, W, 0x80402010, set),
-            _ => rows.stamp(mut p.d, at, p.m, at, W, 0xff336699, set),
+            _ => rows.stamp(mut p.d, at, W, p.m, at, W, W, 1, 0xff336699, set),
         }
     }
 }
