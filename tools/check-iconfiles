@@ -2,6 +2,7 @@
 """Icon files: pigment's reader against the one in iconfile.py, which shares nothing with it.
 
     python3 -I tools/check-iconfiles [--engine native|checked|lupin] [--many N] [--tree DIR]
+    python3 -I tools/check-iconfiles --set DIR     the icons of a set instead: read by both, and drawn by both
 
     icons.good      a file written by hand, and generated files that must be taken: all they say
     icons.refused   the table in iconcases.py: the name of the fault, its byte and its line
@@ -132,11 +133,19 @@ def main():
     p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
     p.add_argument("--many", type=int, default=2000)
     p.add_argument("--tree", type=Path, default=ROOT)
+    p.add_argument("--set", type=Path)
     a = p.parse_args()
     home = ROOT / ".work" / "icons"
     shutil.rmtree(home, ignore_errors=True)
     engines = a.engine or ["native", "checked", "lupin"]
     files_at, pictures_at = (build(home, x, a.tree, "native" in engines) for x in ("iconfiles", "iconpictures"))
+    if a.set:
+        files = [f.read_bytes() for f in sorted(a.set.glob("*.svg"))]
+        said = ask("native", files_at, [f.hex() for f in files], 200, "DONE iconfiles")
+        bad = sum(x != answer(f) for x, f in zip(said, files, strict=True)) + (not files)
+        bad += pictures("native", pictures_at, files)
+        print("RED" if bad else "GREEN", f"set of {len(files)} files")
+        return 1 if bad else 0
     draw, bad = random.Random(20261227), 0
     pairs = [x.encode() for _, tool, hand in flatcases.PAIRS for x in (flatten(tool)[0], hand)]
     good = [iconcases.GOOD.encode(), iconcases.STEP.encode(), *pairs, *[iconcases.made(draw) for _ in range(a.many // 4)]]
@@ -172,7 +181,7 @@ def main():
                 print(f"PASS icons.{name} on {engine}: {len(files)} files")
         # Files whose drawing stays small: a stroke or a curve far wider than the picture is slow in Python.
         drawn = [x for x in good if b"0 0 4096" not in x]
-        bad += pictures(engine, pictures_at, drawn[:{"native": 80, "lupin": 12, "checked": 6}[engine]])
+        bad += pictures(engine, pictures_at, drawn[:{"native": 80 if a.many >= 2000 else 16, "lupin": 12, "checked": 6}[engine]])
     print("RED" if bad else "GREEN", "icons")
     return 1 if bad else 0
 

@@ -11,10 +11,10 @@ RECT = '<rect x="1" y="1" width="9" height="9" rx="2" fill="#123"/>'
 CIRCLE = '<circle cx="5" cy="5" r="4" fill="none" stroke="#123" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>'
 GOOD = f"<!-- a -->\n{OPEN}\n{DEFS}\n{PATH}\n{RECT}\n{CIRCLE}\n</svg>\n"
 
-# Two stops at one place, and pixels whose middle lies just there: the later one holds.
+# Two stops at one place, and pixels whose middle lies just there: the later one holds. And a stop that is partly clear.
 STEP = (OPEN.replace("24 24", "64 64") + '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0">'
         '<stop offset="0" stop-color="#f00"/><stop offset=".5" stop-color="#0f0"/><stop offset=".5" stop-color="#00f"/>'
-        '<stop offset="1" stop-color="#fff"/></linearGradient></defs><rect x="0" y="0" width="64" height="64" fill="url(#a)"/></svg>\n')
+        '<stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient></defs><rect x="0" y="0" width="64" height="64" fill="url(#a)"/></svg>\n')
 
 
 def path(d):
