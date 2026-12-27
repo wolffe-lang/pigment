@@ -796,7 +796,7 @@ name = "let a line end on the sample line it should not reach"
 file = "path.lu"
 within = "fn sample_at("
 edits = [["y + 3", "y + 4"]]
-red = ["path.fill", "path.by_hand"]
+red = ["path.steps"]
 
 [[plant]]
 name = "take the even-odd rule for the other"
