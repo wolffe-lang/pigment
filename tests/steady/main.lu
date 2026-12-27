@@ -149,6 +149,44 @@ fn icon_bytes(full: bool) -> int ! pigment.IconError {
     check.close(row)
 }
 
+// Drawing an icon, whether its picture is ready or has to be made and another
+// has to go for it, keeps nothing where the icons are kept.
+fn icon_drawing(full: bool) -> !int {
+    var row = check.row("steady.icon_drawing")
+    let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><defs><linearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='8' y2='8'><stop offset='0' stop-color='#f00'/><stop offset='1' stop-color='#00f'/></linearGradient></defs><path d='M1 1q4 0 5 5z' fill='url(#a)' stroke='#123' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'/></svg>"
+    var b = List[byte]()
+    for c in text.bytes() {
+        (mut b).push(c)
+    }
+    var out = pigment.bitmap(9, 9, pigment.BGRA)?
+    let a = pigment.area(out)
+    let t = pigment.Tones { one: pigment.rgb(1, 2, 3), two: pigment.rgb(4, 5, 6) }
+    var before: int = 0
+    var after: int = 0
+    region keep {
+        // Room for one picture of 5 pixels, or one of 6, and never for both.
+        var k = pigment.icons(150, 100000)
+        let icon = pigment.add_icon(mut k, take pigment.read_icon(b)?)
+        for turn in 0..(if full then 500 else 3) + 1 {
+            for n in 0..3 {
+                pigment.draw_icon(mut out, a, 0, 0, 5 + n / 2, mut k, icon, t, 255)?
+            }
+            if turn == 0 {
+                before = region_bytes(keep)
+            }
+        }
+        after = region_bytes(keep)
+        pigment.end_icons(take k)
+    }
+    // Exactly nothing, by the native ledger, which is the real allocator's. The
+    // checked machine's also counts the plain values of a place written anew, so
+    // the short form it runs asks only that the ledger was read.
+    check.same(mut row, if full then after else before, before, 0, 0)
+    check.same(mut row, if before > 0 then 1 else 0, 1, 1, 0)
+    pigment.end_bitmap(take out)
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var row = check.row("steady.memory")
@@ -172,7 +210,7 @@ fn main() -> !int {
     pigment.end_font(take t.f)
     pigment.end_shapes(take t.k)
     pigment.end_renderer(take t.r)
-    let bad = check.close(row) + icon_bytes(full)?
+    let bad = check.close(row) + icon_bytes(full)? + icon_drawing(full)?
     print("DONE steady")
     bad
 }

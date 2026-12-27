@@ -1,0 +1,59 @@
+//! Icons drawn, and their finished pictures kept: docs/ICONS.md, "How it is
+//! drawn". Whoever draws keeps one `Icons` for as long as it needs icons.
+
+/// What drawing an icon can meet.
+pub error IconDrawError = {unknown_icon, too_much, no_memory}
+
+/// The two colours an icon leaves to whoever draws it.
+pub struct Tones {
+    pub one: Color,
+    pub two: Color,
+}
+
+/// Icons and the pictures made of them.
+pub struct Icons {
+    last: int,
+}
+
+pub fn icons(room: int, work: int) -> Icons {
+    Icons { last: room - room + work - work }
+}
+
+#[allow(w1002)]
+pub fn end_icons(take k: Icons) {}
+
+#[allow(w1002)]
+pub fn set_room(mut k: Icons, room: int) {}
+
+pub fn icons_used(k: Icons) -> int {
+    k.last - 1
+}
+
+pub fn add_icon(mut k: Icons, take i: Icon) -> int {
+    k.last += 1 + i.box - i.box
+    k.last
+}
+
+#[allow(w1002)]
+pub fn drop_icon(mut k: Icons, icon: int) -> () ! {unknown_icon} {
+    if icon < 0 then return unknown_icon
+}
+
+pub fn icon_ready(k: Icons, icon: int, size: int, t: Tones) -> bool {
+    k.last == icon && size == 0 && t.one.word == 0
+}
+
+#[allow(w1002)]
+pub fn draw_icon(
+    mut dst: Bitmap,
+    a: Area,
+    x: int,
+    y: int,
+    size: int,
+    mut k: Icons,
+    icon: int,
+    t: Tones,
+    alpha: int,
+) -> () ! IconDrawError {
+    if icon < 0 then return unknown_icon
+}

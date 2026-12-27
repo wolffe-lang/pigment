@@ -6,6 +6,7 @@
     icons.good      a file written by hand, and generated files that must be taken: all they say
     icons.refused   the table in iconcases.py: the name of the fault, its byte and its line
     icons.cut       a good file ended at every byte
+    icons.pictures  the good files drawn, against icondraw.py
     icons.changed   good files with bytes changed at random: the same answer, whichever it is
 """
 import argparse
@@ -20,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import iconcases  # noqa: E402
 from iconfile import ONE, Fault, read  # noqa: E402
+from icondraw import draw as picture  # noqa: E402
 from said import errors  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,23 +62,67 @@ def answer(data):
     return f"ok {len(every)} {total}"
 
 
-def ask(engine, home, files):
-    """pigment's answers, one for each file."""
-    out, size = [], {"native": 200, "lupin": 60, "checked": 4}[engine]
-    for i in range(0, len(files), size):
-        words = [f.hex() for f in files[i:i + size]]
-        line = {"native": ["./main.bin", *words], "lupin": [LUPIN, "run", "main.lu", *words],
+def ask(engine, home, words, size, ends):
+    """What a program prints before its last line, for `size` arguments at a time."""
+    out = []
+    for i in range(0, len(words), size):
+        part = words[i:i + size]
+        line = {"native": ["./main.bin", *part], "lupin": [LUPIN, "run", "main.lu", *part],
                 "checked": [WOLF, "conform-run", "main.lu", "--json", "--checked",
-                            *["--argv-hex=" + w.encode().hex() for w in ["main", *words]]]}[engine]
+                            *["--argv-hex=" + w.encode().hex() for w in ["main", *part]]]}[engine]
         got = subprocess.run([str(x) for x in line], cwd=home, capture_output=True, text=True, timeout=600)
         text = got.stdout
         if engine == "checked":
             text = json.loads(text.strip().split("\n")[-1])["stdout_inline"] or ""
         lines = text.split("\n")
-        if "DONE iconfiles" not in lines:
-            raise SystemExit(f"FAIL {engine}: it stopped among files {i} to {i + size}\n" + (got.stdout + got.stderr)[-900:])
-        out += lines[:lines.index("DONE iconfiles")]
+        if ends not in lines:
+            raise SystemExit(f"FAIL {engine}: it stopped among arguments {i} to {i + size}\n" + (got.stdout + got.stderr)[-900:])
+        out += lines[:lines.index(ends)]
     return out
+
+
+def build(home, name, tree, native):
+    home = home / name
+    home.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / name / "main.lu", home)
+    (home / "pigment").symlink_to(tree.resolve())
+    if not native:
+        return home
+    got = subprocess.run([str(WOLF), "build", "--release", "main.lu", "-o", "main.bin"], cwd=home, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit("FAIL the program does not build\n" + errors(got.stdout + got.stderr))
+    return home
+
+
+def pictures(engine, home, files):
+    """Each file at every size against the Python drawer. The answer is how many differ."""
+    sizes = {"native": (1, 7, 16, 24, 33, 48, 64), "lupin": (16,), "checked": (9,)}[engine]
+    wanted, words = [], []
+    for n, data in enumerate(files):
+        icon = read(data)
+        for size in sizes if n >= 12 or engine != "native" else (*sizes, 128, 256):
+            rows = picture(icon, size, [(0x52, 0x94, 0xE2), (0x3A, 0x6C, 0xAB)])
+            pixels = [a << 24 | r << 16 | g << 8 | b for row in rows for a, r, g, b in row]
+            total = 7
+            for v in pixels:
+                total = (total * 31 + v) % 1000000007
+            wanted.append((n, size, f"SUM {total}", pixels))
+            words += [str(size), "#5294e2", "#3a6cab", data.hex()]
+    wrong = 0
+    for i, ((n, size, want, pixels), got) in enumerate(zip(wanted, ask(engine, home, words, {"native": 160, "lupin": 16, "checked": 4}[engine], "DONE iconpictures"), strict=True)):
+        if got == want:
+            continue
+        wrong += 1
+        if wrong < 4:
+            print(f"FAIL icons.pictures on {engine}: file {n} at {size} pixels")
+            if engine == "native":
+                shown = ask(engine, home, ["show", *words[i * 4:i * 4 + 4]], 5, "DONE iconpictures")
+                off = [k for k, (a, b) in enumerate(zip(shown, pixels)) if int(a) != b]
+                k = off[0]
+                print(f"    {len(off)} pixels, first {k % size},{k // size}: got {int(shown[k]):08x} want {pixels[k]:08x}\n    {files[n][:1500]}")
+    if wrong == 0:
+        print(f"PASS icons.pictures on {engine}: {len(wanted)} pictures")
+    return wrong
 
 
 def main():
@@ -87,11 +133,10 @@ def main():
     a = p.parse_args()
     home = ROOT / ".work" / "icons"
     shutil.rmtree(home, ignore_errors=True)
-    home.mkdir(parents=True)
-    shutil.copy(ROOT / "tests/iconfiles/main.lu", home)
-    (home / "pigment").symlink_to(a.tree.resolve())
+    engines = a.engine or ["native", "checked", "lupin"]
+    files_at, pictures_at = (build(home, x, a.tree, "native" in engines) for x in ("iconfiles", "iconpictures"))
     draw, bad = random.Random(20261227), 0
-    good = [iconcases.GOOD.encode(), *[iconcases.made(draw) for _ in range(a.many // 4)]]
+    good = [iconcases.GOOD.encode(), iconcases.STEP.encode(), *[iconcases.made(draw) for _ in range(a.many // 4)]]
     for i, data in enumerate(good):
         if not answer(data).startswith("ok"):
             print(f"FAIL icons.good: the Python reader refuses file {i}: {answer(data)}\n    {data[:2000]}")
@@ -109,16 +154,12 @@ def main():
     changed = [iconcases.changed(draw, draw.choice(good)) for _ in range(a.many)]
     print(f"{sum(answer(x).startswith('ok') for x in changed)} of {len(changed)} changed files are still taken")
     every = {"good": good, "refused": [x[3] for x in table], "cut": [good[0][:n] for n in range(len(good[0]))], "changed": changed}
-    for engine in a.engine or ("native", "checked", "lupin"):
-        if engine == "native":
-            got = subprocess.run([str(WOLF), "build", "--release", "main.lu", "-o", "main.bin"], cwd=home, capture_output=True, text=True)
-            if got.returncode != 0:
-                raise SystemExit("FAIL the program does not build\n" + errors(got.stdout + got.stderr))
+    for engine in engines:
         # The other two are slow: fewer files, spread over all.
         few = {"native": 1, "lupin": 8, "checked": 40}[engine]
         for name, files in every.items():
             files, wrong = files[::few], 0
-            for i, (data, said) in enumerate(zip(files, ask(engine, home, files), strict=True)):
+            for i, (data, said) in enumerate(zip(files, ask(engine, files_at, [f.hex() for f in files], {"native": 200, "lupin": 60, "checked": 4}[engine], "DONE iconfiles"), strict=True)):
                 if said != answer(data):
                     wrong += 1
                     if wrong < 4:
@@ -126,6 +167,9 @@ def main():
             bad += wrong
             if wrong == 0:
                 print(f"PASS icons.{name} on {engine}: {len(files)} files")
+        # Files whose drawing stays small: a stroke or a curve far wider than the picture is slow in Python.
+        drawn = [x for x in good if b"0 0 4096" not in x]
+        bad += pictures(engine, pictures_at, drawn[:{"native": 80, "lupin": 12, "checked": 6}[engine]])
     print("RED" if bad else "GREEN", "icons")
     return 1 if bad else 0
 

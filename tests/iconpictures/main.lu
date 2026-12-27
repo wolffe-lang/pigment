@@ -1,0 +1,54 @@
+//! Draws icon files given as arguments, for tools/check-iconfiles: a size, the two
+//! tones as #rrggbb, and the file in hexadecimal; and so on. For each it prints a
+//! sum over the pixels, or with `show` first of all the pixels themselves.
+
+use pigment
+
+fn digit(c: int) -> int {
+    if c < 58 then c - 48 else c - 87
+}
+
+fn number(text: str) -> int {
+    var out: int = 0
+    for i in 0..text.len {
+        out = out * 10 + text.bytes()[i] as int - 48
+    }
+    out
+}
+
+fn main() -> !int {
+    let args = env_args()
+    let show = args.len > 0 && args[0] == "show"
+    var k = pigment.icons(0, 100000000)
+    var n: int = if show then 1 else 0
+    while n + 3 < args.len {
+        let size = number(args[n])
+        let t = pigment.Tones { one: pigment.hex(args[n + 1])?, two: pigment.hex(args[n + 2])? }
+        let text = args[n + 3].bytes()
+        var file = List[byte]()
+        for i in 0..text.len / 2 {
+            (mut file).push(
+                (digit(text[i * 2] as int) * 16 + digit(text[i * 2 + 1] as int)) as byte,
+            )
+        }
+        let icon = pigment.add_icon(mut k, take pigment.read_icon(file)?)
+        var b = pigment.bitmap(size, size, pigment.BGRA)?
+        let a = pigment.area(b)
+        pigment.draw_icon(mut b, a, 0, 0, size, mut k, icon, t, 255)?
+        pigment.drop_icon(mut k, icon)?
+        var sum: int = 7
+        for i in 0..size * size {
+            let v = pigment.pixel(b, i % size, i / size)
+            sum = (sum * 31 + v) % 1000000007
+            if show {
+                print("{v}")
+            }
+        }
+        print("SUM {sum}")
+        pigment.end_bitmap(take b)
+        n += 4
+    }
+    pigment.end_icons(take k)
+    print("DONE iconpictures")
+    0
+}

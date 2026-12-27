@@ -95,3 +95,10 @@ path.stroke
 path.stroke_extremes
 icon.forged
 steady.icon
+icon.tones
+icon.placed
+icon.work
+icon.cache_same
+icon.cache_bound
+icon.cache_order
+steady.icon_drawing
