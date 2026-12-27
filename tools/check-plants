@@ -66,10 +66,10 @@ def failed(name, out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--only")
+    p.add_argument("--only", action="append")
     only = p.parse_args().only
     plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
-              if not only or only in x["name"]]
+              if not only or any(o in x["name"] for o in only)]
     fresh()
     for kind, engine in sorted({(x.get("gate", "rows"), x.get("engine", "native")) for x in plants}):
         code, out = gate(kind, engine)
