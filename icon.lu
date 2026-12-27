@@ -1148,13 +1148,7 @@ fn reading() -> Reading {
     }
     Reading {
         at: 0,
-        icon: Icon {
-            box: 0,
-            steps: List[int](),
-            shapes: List[Shape](),
-            gradients: List[Gradient](),
-            stops: List[int](),
-        },
+        icon: blank_icon(),
         values: none,
         more: more,
         has: no,
@@ -1241,7 +1235,13 @@ pub(pkg) fn numbers_of(k: Icon) -> List[int] {
 }
 
 /// An icon that says nothing.
-#[allow(w0315)] // only tests call this
+#[allow(w0315)] // only tests call this from outside the file
 pub(pkg) fn blank_icon() -> Icon {
-    reading().icon
+    Icon {
+        box: 0,
+        steps: List[int](),
+        shapes: List[Shape](),
+        gradients: List[Gradient](),
+        stops: List[int](),
+    }
 }

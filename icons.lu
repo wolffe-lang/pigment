@@ -82,7 +82,8 @@ pub fn icons_used(k: Icons) -> int {
     k.used
 }
 
-/// Hand an icon over. The answer is its number.
+/// Hand an icon over. The answer is its number. Its outlines are copied to where
+/// the icons are kept, and stay until that region ends.
 pub fn add_icon(mut k: Icons, take i: Icon) -> int {
     k.last += 1
     let it = Held { id: k.last, live: true, icon: i }
@@ -104,12 +105,11 @@ fn place_of(k: Icons, icon: int) -> int {
     -1
 }
 
-/// Let go of an icon and its pictures. Its number ends.
+/// Let go of an icon. Its number ends, and its pictures' memory is free at once.
 pub fn drop_icon(mut k: Icons, icon: int) -> () ! {unknown_icon} {
     let at = place_of(k, icon)
     if at < 0 then return unknown_icon
     k.held[at].live = false
-    k.held[at].icon = blank_icon()
     for i in 0..k.kept.len {
         if k.kept[i].live && k.kept[i].icon == icon {
             forget(mut k, i)
