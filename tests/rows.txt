@@ -93,3 +93,5 @@ path.steps
 path.extremes
 path.stroke
 path.stroke_extremes
+icon.forged
+steady.icon

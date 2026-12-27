@@ -1,0 +1,137 @@
+//! Icon files made to do harm: large, deep, repeated, unfinished. Whatever comes
+//! must end in an icon or a fault. tools/check-iconfiles compares the answers of
+//! ordinary files with another reader's.
+
+use check
+use pigment
+
+const OPEN: str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+
+const SHAPE: str = "<circle cx='5' cy='5' r='4' fill='#123'/>"
+
+const LINEAR: str = "<linearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='1' y2='0'>"
+
+fn add(mut out: List[byte], text: str, times: int) {
+    let b = text.bytes()
+    for _ in 0..times {
+        for i in 0..b.len {
+            (mut out).push(b[i])
+        }
+    }
+}
+
+const KINDS: int = 16
+
+// A file with one thing in it n times over, and what must be said of it.
+fn forged(kind: int, n: int, mut out: List[byte]) -> str {
+    match kind {
+        0 => {
+            add(mut out, "<!DOCTYPE s [<!ENTITY a 'aaaaaaaaaa'>", 1)
+            add(mut out, "<!ENTITY b '&a;&a;&a;&a;&a;'>", n)
+            return "not_allowed"
+        },
+        1 => {
+            add(mut out, OPEN, 1)
+            add(mut out, "<g>", n)
+            return "element"
+        },
+        2 => {
+            add(mut out, OPEN, n)
+            return "element"
+        },
+        3 => {
+            add(mut out, " ", n)
+            return "missing"
+        },
+        4 => {
+            add(mut out, "<", 1)
+            add(mut out, "s", n)
+            return "element"
+        },
+        5 => {
+            add(mut out, "<svg ", 1)
+            add(mut out, "x", n)
+            return "attribute"
+        },
+        6 => {
+            add(mut out, "<!--", 1)
+            add(mut out, " -", n)
+            return "not_formed"
+        },
+        _ => {},
+    }
+    add(mut out, OPEN, 1)
+    var said = ""
+    match kind {
+        7 => {
+            add(mut out, "<rect x='", 1)
+            add(mut out, "9", n)
+            add(mut out, "'/>", 1)
+            said = "range"
+        },
+        8 => {
+            add(mut out, "<rect x='1.", 1)
+            add(mut out, "0", n)
+            add(mut out, "'/>", 1)
+            said = "number"
+        },
+        9 => {
+            add(mut out, "<path fill='", 1)
+            add(mut out, "#", n)
+            add(mut out, "'/>", 1)
+            said = "colour"
+        },
+        10 => {
+            add(mut out, "<defs>", 1)
+            add(mut out, LINEAR, 1)
+            add(mut out, "<stop offset='1' stop-color='#000'/>", n + 2)
+            add(mut out, "</linearGradient></defs>", 1)
+        },
+        11 => {
+            add(mut out, "<path fill='#000' d='M1 1", 1)
+            add(mut out, "z", n)
+            add(mut out, "'/>", 1)
+        },
+        12 => {
+            add(mut out, "<path fill='#000' d='M1 1h", 1)
+            add(mut out, "0 ", n)
+            add(mut out, "'/>", 1)
+        },
+        13 => {
+            add(mut out, "<path fill='#000' d='M1 1t", 1)
+            add(mut out, "0 0 ", n)
+            add(mut out, "'/>", 1)
+        },
+        14 => add(mut out, SHAPE, n),
+        _ => add(mut out, "<!-- -->", n),
+    }
+    if kind > 9 {
+        add(mut out, SHAPE, 1)
+        add(mut out, "</svg>", 1)
+    }
+    said
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    var row = check.row("icon.forged")
+    for kind in 0..KINDS {
+        for n in if full then [1, 30, 1000, 300000] else [1, 30] {
+            // Of some things a few are nothing to be refused.
+            var good = n == 1 && (kind == 2 || kind == 7 || kind == 8)
+            var inside = true
+            region file {
+                var b = List[byte]()
+                let said = forged(kind, n, mut b)
+                let f = pigment.icon_fault(b)
+                good = good || f.why == said
+                inside = f.at <= b.len
+            }
+            check.same(mut row, if good then 1 else 0, 1, kind, n)
+            check.same(mut row, if inside then 1 else 0, 1, kind, n)
+        }
+    }
+    let one = check.close(row)
+    print("DONE icon")
+    one
+}

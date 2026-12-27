@@ -1,0 +1,42 @@
+//! Reads icon files given as hexadecimal arguments, and prints for each what is
+//! wrong with it, or a sum over all it says. tools/check-iconfiles asks.
+
+use pigment
+
+fn digit(c: int) -> int {
+    if c < 58 then c - 48 else c - 87
+}
+
+// Whether the other call takes the file.
+fn taken(b: List[byte]) -> bool {
+    var out = true
+    let _ = pigment.read_icon(b) else |_| {
+        out = false
+        pigment.blank_icon()
+    }
+    out
+}
+
+fn main() -> !int {
+    for arg in env_args() {
+        let text = arg.bytes()
+        var b = List[byte]()
+        for i in 0..text.len / 2 {
+            (mut b).push((digit(text[i * 2] as int) * 16 + digit(text[i * 2 + 1] as int)) as byte)
+        }
+        let f = pigment.icon_fault(b)
+        if f.why != "" {
+            let also = if taken(b) then "TAKEN" else ""
+            print("{f.why} {f.at} {f.line} {also}")
+        } else {
+            let all = pigment.numbers_of(pigment.read_icon(b)?)
+            var sum: int = 7
+            for v in all {
+                sum = (sum * 31 + v % 1000000007 + 1000000007) % 1000000007
+            }
+            print("ok {all.len} {sum}")
+        }
+    }
+    print("DONE iconfiles")
+    0
+}

@@ -94,3 +94,8 @@ fn fill_path
 fn clear_path
 fn map_coverage
 fn stroke_path
+error IconError
+struct IconFault
+struct Icon
+fn read_icon
+fn icon_fault

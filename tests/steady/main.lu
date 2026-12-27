@@ -103,6 +103,52 @@ fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknow
     }
 }
 
+// How much a file may make pigment keep: at most 64 bytes for each of its own,
+// for the pieces that give most for their length.
+fn icon_bytes(full: bool) -> int ! pigment.IconError {
+    var row = check.row("steady.icon")
+    for kind in 0..6 {
+        var b = List[byte]()
+        let head = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'>"
+        let lead = [
+            "<path fill='#000' d='M1 1",
+            "<path fill='#000' d='M1 1h",
+            "<path fill='#000' d='M1 1t",
+            "",
+            "",
+            "<defs><linearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='1' y2='0'>",
+        ][kind]
+        let more = [
+            "z",
+            "0 ",
+            "0 0 ",
+            "<rect x='0' y='0' width='1' height='1' rx='1' fill='#000'/>",
+            "<!---->",
+            "<stop offset='1' stop-color='#000'/>",
+        ][kind]
+        let last = ["'/>", "'/>", "'/>", "", "", "</linearGradient></defs>"][kind]
+        for part in 0..(if full then 40000 else 200) + 3 {
+            let text = if part == 0 then head else if part == 1 then lead else more
+            for c in text.bytes() {
+                (mut b).push(c)
+            }
+        }
+        let end = "{last}<circle cx='1' cy='1' r='1' fill='#000'/></svg>"
+        for c in end.bytes() {
+            (mut b).push(c)
+        }
+        var kept: int = 0
+        region watch {
+            let k = pigment.read_icon(b)?
+            kept = region_bytes(watch)
+        }
+        // A little is needed for even the shortest file.
+        let most = b.len * 64 + 8192
+        check.same(mut row, if kept <= most then 1 else 0, 1, kind, kept / b.len)
+    }
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var row = check.row("steady.memory")
@@ -126,7 +172,7 @@ fn main() -> !int {
     pigment.end_font(take t.f)
     pigment.end_shapes(take t.k)
     pigment.end_renderer(take t.r)
-    let bad = check.close(row)
+    let bad = check.close(row) + icon_bytes(full)?
     print("DONE steady")
     bad
 }

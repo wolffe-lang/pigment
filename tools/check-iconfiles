@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Icon files: pigment's reader against the one in iconfile.py, which shares nothing with it.
+
+    python3 -I tools/check-iconfiles [--engine native|checked|lupin] [--many N] [--tree DIR]
+
+    icons.good      a file written by hand, and generated files that must be taken: all they say
+    icons.refused   the table in iconcases.py: the name of the fault, its byte and its line
+    icons.cut       a good file ended at every byte
+    icons.changed   good files with bytes changed at random: the same answer, whichever it is
+"""
+import argparse
+import json
+import random
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import iconcases  # noqa: E402
+from iconfile import ONE, Fault, read  # noqa: E402
+from said import errors  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF, LUPIN = ((ROOT / ".wolf-bin" / "bin" / x).resolve() for x in ("wolf", "lupin"))
+KIND = {"M": 0, "L": 1, "Q": 2, "C": 3, "Z": 4}
+
+
+def numbers(icon):
+    """What numbers_of in icon.lu gives."""
+    names = list(icon.gradients)
+
+    def paint(c):
+        if c is None:
+            return [0, 0]
+        return {"tone": [c[1], 0], "plain": [3, c[1]], "gradient": [4, c[0] == "gradient" and names.index(c[1])]}[c[0]]
+    steps, shapes = [], []
+    for outline, fill, stroke in icon.shapes:
+        for s in outline:
+            steps += [KIND[s[0]], *s[1:]]
+        shapes += [len(steps), *paint(fill and fill[0]), *((fill[1], int(fill[2])) if fill else (0, 0))]
+        shapes += [*paint(stroke and stroke[0]), *(stroke[1:] if stroke else (ONE, 0))]
+    out = [icon.box, len(steps), *steps, len(names)]
+    for kind, where, stops in icon.gradients.values():
+        out += [int(kind == "r"), *where, *([0] if kind == "r" else []), len(stops)]
+        for offset, colour, opacity in stops:
+            out += [offset, *paint(colour), opacity]
+    return [*out, len(icon.shapes), *shapes]
+
+
+def answer(data):
+    try:
+        icon = read(data)
+    except Fault as f:
+        return f"{f.why} {f.at} {f.line} "
+    every, total = numbers(icon), 7
+    for v in every:
+        total = (total * 31 + v) % 1000000007
+    return f"ok {len(every)} {total}"
+
+
+def ask(engine, home, files):
+    """pigment's answers, one for each file."""
+    out, size = [], {"native": 200, "lupin": 60, "checked": 4}[engine]
+    for i in range(0, len(files), size):
+        words = [f.hex() for f in files[i:i + size]]
+        line = {"native": ["./main.bin", *words], "lupin": [LUPIN, "run", "main.lu", *words],
+                "checked": [WOLF, "conform-run", "main.lu", "--json", "--checked",
+                            *["--argv-hex=" + w.encode().hex() for w in ["main", *words]]]}[engine]
+        got = subprocess.run([str(x) for x in line], cwd=home, capture_output=True, text=True, timeout=600)
+        text = got.stdout
+        if engine == "checked":
+            text = json.loads(text.strip().split("\n")[-1])["stdout_inline"] or ""
+        lines = text.split("\n")
+        if "DONE iconfiles" not in lines:
+            raise SystemExit(f"FAIL {engine}: it stopped among files {i} to {i + size}\n" + (got.stdout + got.stderr)[-900:])
+        out += lines[:lines.index("DONE iconfiles")]
+    return out
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--engine", action="append", choices=("native", "checked", "lupin"))
+    p.add_argument("--many", type=int, default=2000)
+    p.add_argument("--tree", type=Path, default=ROOT)
+    a = p.parse_args()
+    home = ROOT / ".work" / "icons"
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    shutil.copy(ROOT / "tests/iconfiles/main.lu", home)
+    (home / "pigment").symlink_to(a.tree.resolve())
+    draw, bad = random.Random(20261227), 0
+    good = [iconcases.GOOD.encode(), *[iconcases.made(draw) for _ in range(a.many // 4)]]
+    for i, data in enumerate(good):
+        if not answer(data).startswith("ok"):
+            print(f"FAIL icons.good: the Python reader refuses file {i}: {answer(data)}\n    {data[:2000]}")
+            bad += 1
+    table = list(iconcases.files())
+    for i, (why, at, word, data) in enumerate(table):
+        try:
+            read(data)
+            got = ("ok", 0, "")
+        except Fault as f:
+            got = (f.why, f.at, f.name)
+        if got[:2] != (why, at) or word is not None and got[2] != word:
+            print(f"FAIL icons.refused: the Python reader gives {got} for case {i}, not {why} {at} {word}")
+            bad += 1
+    changed = [iconcases.changed(draw, draw.choice(good)) for _ in range(a.many)]
+    print(f"{sum(answer(x).startswith('ok') for x in changed)} of {len(changed)} changed files are still taken")
+    every = {"good": good, "refused": [x[3] for x in table], "cut": [good[0][:n] for n in range(len(good[0]))], "changed": changed}
+    for engine in a.engine or ("native", "checked", "lupin"):
+        if engine == "native":
+            got = subprocess.run([str(WOLF), "build", "--release", "main.lu", "-o", "main.bin"], cwd=home, capture_output=True, text=True)
+            if got.returncode != 0:
+                raise SystemExit("FAIL the program does not build\n" + errors(got.stdout + got.stderr))
+        # The other two are slow: fewer files, spread over all.
+        few = {"native": 1, "lupin": 8, "checked": 40}[engine]
+        for name, files in every.items():
+            files, wrong = files[::few], 0
+            for i, (data, said) in enumerate(zip(files, ask(engine, home, files), strict=True)):
+                if said != answer(data):
+                    wrong += 1
+                    if wrong < 4:
+                        print(f"FAIL icons.{name} on {engine}: file {i * few}: wanted {answer(data)}, got {said}\n    {data[:2000]}")
+            bad += wrong
+            if wrong == 0:
+                print(f"PASS icons.{name} on {engine}: {len(files)} files")
+    print("RED" if bad else "GREEN", "icons")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

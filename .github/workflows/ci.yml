@@ -49,6 +49,8 @@ jobs:
           path: .work/pictures
           if-no-files-found: ignore
           include-hidden-files: true
+      - name: icon files
+        run: python3 -I tools/check-iconfiles
       - name: vectors
         run: python3 -I tools/check-vectors --show
       - name: speed
@@ -83,6 +85,8 @@ jobs:
           python3 -I tools/make-scenes --check
           python3 -I tools/check-scenes --engine checked --engine lupin
           python3 -I tools/check-round --engine checked --engine lupin
+      - name: icon files
+        run: python3 -I tools/check-iconfiles --engine checked --engine lupin
       - name: the compiler still refuses this host, by name
         shell: bash
         run: |
