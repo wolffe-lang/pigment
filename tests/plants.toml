@@ -902,3 +902,24 @@ file = "rows/rows.lu"
 within = "fn stamp("
 edits = [[" && step >= n && across >= n", ""]]
 red = ["stamp.step", "stamp.across"]
+
+[[plant]]
+name = "take a table that is too short"
+file = "bitmap.lu"
+within = "pub fn map_coverage("
+edits = [["assert(table.len == 256)", ""]]
+red = ["map_coverage.table"]
+
+[[plant]]
+name = "map the coverage of the whole mask"
+file = "bitmap.lu"
+within = "pub fn map_coverage("
+edits = [["meet(r, rect(0, 0, m.w, m.h))", "rect(0, 0, m.w, m.h)"]]
+red = ["bitmap.map_coverage"]
+
+[[plant]]
+name = "make a shape as small as the part of it that is seen"
+file = "round.lu"
+within = "pub fn fill_round("
+edits = [["landed_shape(a, s)", "round(meet(landed_shape(a, s).at, a.clip), s.radius)"]]
+red = ["round.fill", "round.cut"]
