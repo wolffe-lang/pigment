@@ -1,49 +1,162 @@
 //! Icons drawn, and their finished pictures kept: docs/ICONS.md, "How it is
 //! drawn". Whoever draws keeps one `Icons` for as long as it needs icons.
 
-/// What drawing an icon can meet.
+use pigment.rows
+
+/// What drawing an icon can meet: no icon of this number, or one that asks for
+/// more work than its caller allows.
 pub error IconDrawError = {unknown_icon, too_much, no_memory}
 
-/// The two colours an icon leaves to whoever draws it.
+/// The two colours an icon leaves to whoever draws it. Both must be opaque.
 pub struct Tones {
     pub one: Color,
     pub two: Color,
 }
 
+// An icon in its place.
+struct Held {
+    id: int,
+    live: bool,
+    icon: Icon,
+}
+
+// A finished picture in its place, and what it is a picture of. `turn` grows
+// each time it is drawn, so that the least is the one longest unused.
+struct Kept {
+    live: bool,
+    icon: int,
+    size: int,
+    one: int,
+    two: int,
+    turn: int,
+    b: Bitmap,
+}
+
 /// Icons and the pictures made of them.
 pub struct Icons {
+    held: List[Held],
+    kept: List[Kept],
     last: int,
+    turn: int,
+    room: int,
+    used: int,
+    work: int,
 }
 
+/// A place for icons. It keeps finished pictures of at most `room` bytes, four
+/// for each pixel; the bytes of the screen are a good number. A picture that
+/// asks for more than `work` is refused: one for each crossing of an outline
+/// with a sample line, 32 to a pixel's height, and eight for each line of it. A
+/// folder of 512 pixels takes about 50,000, and 4,000,000 is a good number.
 pub fn icons(room: int, work: int) -> Icons {
-    Icons { last: room - room + work - work }
+    assert(room >= 0 && work >= 0)
+    Icons {
+        held: List[Held](),
+        kept: List[Kept](),
+        last: 0,
+        turn: 0,
+        room: room,
+        used: 0,
+        work: work,
+    }
 }
 
-#[allow(w1002)]
-pub fn end_icons(take k: Icons) {}
+/// End the icons and give their pictures' memory back.
+pub fn end_icons(take k: Icons) {
+    for i in 0..k.kept.len {
+        if k.kept[i].live {
+            forget(mut k, i)
+        }
+    }
+}
 
-#[allow(w1002)]
-pub fn set_room(mut k: Icons, room: int) {}
+/// Change how many bytes of pictures to keep.
+pub fn set_room(mut k: Icons, room: int) {
+    assert(room >= 0)
+    k.room = room
+    make_room(mut k, 0)
+}
 
+/// The bytes of the pictures kept now. Never more than the room.
 pub fn icons_used(k: Icons) -> int {
-    k.last - 1
+    k.used
 }
 
+/// Hand an icon over. The answer is its number.
 pub fn add_icon(mut k: Icons, take i: Icon) -> int {
-    k.last += 1 + i.box - i.box
+    k.last += 1
+    let it = Held { id: k.last, live: true, icon: i }
+    for n in 0..k.held.len {
+        if !k.held[n].live {
+            k.held[n] = it
+            return k.last
+        }
+    }
+    (mut k.held).push(it)
     k.last
 }
 
-#[allow(w1002)]
+// The place of an icon, or -1.
+fn place_of(k: Icons, icon: int) -> int {
+    for i in 0..k.held.len {
+        if k.held[i].id == icon && k.held[i].live then return i
+    }
+    -1
+}
+
+/// Let go of an icon and its pictures. Its number ends.
 pub fn drop_icon(mut k: Icons, icon: int) -> () ! {unknown_icon} {
-    if icon < 0 then return unknown_icon
+    let at = place_of(k, icon)
+    if at < 0 then return unknown_icon
+    k.held[at].live = false
+    k.held[at].icon = blank_icon()
+    for i in 0..k.kept.len {
+        if k.kept[i].live && k.kept[i].icon == icon {
+            forget(mut k, i)
+        }
+    }
 }
 
+// End the picture in this place.
+fn forget(mut k: Icons, i: int) {
+    k.used -= k.kept[i].size * k.kept[i].size * 4
+    // The one spot where the name of a picture's memory is copied: the place
+    // forgets it in the same breath.
+    let b = copy k.kept[i].b
+    k.kept[i].live = false
+    end_bitmap(take b)
+}
+
+// End pictures, the longest unused first, until this many bytes more fit.
+fn make_room(mut k: Icons, bytes: int) {
+    while k.used > 0 && k.used + bytes > k.room {
+        var oldest: int = -1
+        for i in 0..k.kept.len {
+            if k.kept[i].live && (oldest < 0 || k.kept[i].turn < k.kept[oldest].turn) {
+                oldest = i
+            }
+        }
+        forget(mut k, oldest)
+    }
+}
+
+// The place of a picture, or -1.
+fn picture_of(k: Icons, icon: int, size: int, t: Tones) -> int {
+    for i in 0..k.kept.len {
+        let alike = k.kept[i].live && k.kept[i].icon == icon && k.kept[i].size == size
+        if alike && k.kept[i].one == t.one.word && k.kept[i].two == t.two.word then return i
+    }
+    -1
+}
+
+/// Whether `draw_icon` would only have to copy.
 pub fn icon_ready(k: Icons, icon: int, size: int, t: Tones) -> bool {
-    k.last == icon && size == 0 && t.one.word == 0
+    picture_of(k, icon, size, t) >= 0
 }
 
-#[allow(w1002)]
+/// Draw an icon `size` pixels wide and high with its corner at x, y, at a
+/// strength from 0 to 255. The finished picture is kept if there is room for it.
+/// If the icon is refused nothing is drawn.
 pub fn draw_icon(
     mut dst: Bitmap,
     a: Area,
@@ -55,5 +168,263 @@ pub fn draw_icon(
     t: Tones,
     alpha: int,
 ) -> () ! IconDrawError {
-    if icon < 0 then return unknown_icon
+    assert(size > 0 && size <= 32768 && alpha >= 0 && alpha <= 255)
+    assert(t.one.word >> 24 == 255 && t.two.word >> 24 == 255)
+    let all = rect(0, 0, size, size)
+    let found = picture_of(k, icon, size, t)
+    k.turn += 1
+    if found >= 0 {
+        k.kept[found].turn = k.turn
+        over(mut dst, a, x, y, k.kept[found].b, all, alpha)
+        return
+    }
+    let at = place_of(k, icon)
+    if at < 0 then return unknown_icon
+    let b = picture(k.held[at].icon, size, t, k.work)?
+    over(mut dst, a, x, y, b, all, alpha)
+    let bytes = size * size * 4
+    if bytes > k.room {
+        end_bitmap(take b)
+        return
+    }
+    make_room(mut k, bytes)
+    k.used += bytes
+    let it = Kept {
+        live: true,
+        icon: icon,
+        size: size,
+        one: t.one.word,
+        two: t.two.word,
+        turn: k.turn,
+        b: b,
+    }
+    for i in 0..k.kept.len {
+        if !k.kept[i].live {
+            k.kept[i] = it
+            return
+        }
+    }
+    (mut k.kept).push(it)
+}
+
+// An icon's picture, by itself.
+fn picture(k: Icon, size: int, t: Tones, work: int) -> Bitmap ! {too_much, no_memory} {
+    var b = bitmap(size, size, BGRA) else |_| { return no_memory }
+    var m = mask(size, size) else |_| {
+        end_bitmap(take b)
+        return no_memory
+    }
+    var line = rows.pixels(size) else |_| {
+        end_mask(take m)
+        end_bitmap(take b)
+        return no_memory
+    }
+    var left = work
+    region shapes {
+        for i in 0..k.shapes.len {
+            left = one_shape(mut b, mut m, mut line, k, i, size, t, left)
+            if left < 0 {
+                break
+            }
+        }
+    }
+    rows.end_pixels(take line)
+    end_mask(take m)
+    if left < 0 {
+        end_bitmap(take b)
+        return too_much
+    }
+    b
+}
+
+// A length or position in millionths of a unit, in 1/256 pixel.
+fn placed(k: Icon, size: int, v: int) -> int {
+    nearest(v * 256 * size, k.box * ONE)
+}
+
+// How many sample lines of the picture lie between two heights.
+fn crossed(a: int, b: int, size: int) -> int {
+    let from = larger(sample_at(smaller(a, b)), 0)
+    larger(smaller(sample_at(larger(a, b)), size * SAMPLES) - from, 0)
+}
+
+// The work of the lines a path has gained since it had `points` points and
+// `rings` contours, and of those that close the new contours.
+fn work_since(p: Path, points: int, rings: int, size: int) -> int {
+    var out: int = 0
+    var c = rings
+    for i in points..p.xs.len {
+        if c < p.first.len && p.first[c] == i {
+            // A contour's first point: the line that ends here closes it.
+            c += 1
+            let end = if c < p.first.len then p.first[c] else p.xs.len
+            out += 8 + crossed(p.ys[end - 1], p.ys[i], size)
+        } else {
+            out += 8 + crossed(p.ys[i - 1], p.ys[i], size)
+        }
+    }
+    out
+}
+
+// Draw a shape's fill and its stroke. The answer is how much work is left, below
+// 0 if it was not enough; counting stops there, so that a file cannot make lists
+// longer than the work its caller allows.
+fn one_shape(
+    mut b: Bitmap,
+    mut m: Mask,
+    mut line: rows.Pixels,
+    k: Icon,
+    n: int,
+    size: int,
+    t: Tones,
+    work: int,
+) -> int {
+    var left = work
+    let all = rect(0, 0, size, size)
+    region shape {
+        var p = path()
+        var v = [0, 0, 0, 0, 0, 0]
+        var i = k.shapes[n].first
+        var bound = left
+        while i < k.shapes[n].end && bound >= 0 {
+            let kind = k.steps[i]
+            let count = if kind == 0 then 2 else if kind == 4 then 0 else kind * 2
+            for j in 0..count {
+                v[j] = placed(k, size, k.steps[i + 1 + j])
+            }
+            let points = p.xs.len
+            match kind {
+                0 => move_to(mut p, v[0], v[1]),
+                1 => line_to(mut p, v[0], v[1]),
+                2 => bend_to(mut p, v[0], v[1], v[2], v[3]),
+                3 => curve_to(mut p, v[0], v[1], v[2], v[3], v[4], v[5]),
+                _ => close_path(mut p),
+            }
+            i += 1 + count
+            // Eight for each line at least; the rest once the shape is whole.
+            bound -= (p.xs.len - points) * 8
+        }
+        left = if bound < 0 then -1 else left - work_since(p, 0, 0, size)
+        if left >= 0 && k.shapes[n].fill.kind > 0 {
+            fill_path(mut m, all, p, k.shapes[n].even_odd)
+            ink(mut b, m, mut line, k, k.shapes[n].fill, size, t)
+        }
+        let thick = placed(k, size, k.shapes[n].wide)
+        if left >= 0 && k.shapes[n].stroke.kind > 0 && thick > 0 {
+            var q = path()
+            left = stroke_into(mut q, p, thick, size, left)
+            if left >= 0 {
+                fill_path(mut m, all, q, false)
+                ink(mut b, m, mut line, k, k.shapes[n].stroke, size, t)
+            }
+        }
+    }
+    left
+}
+
+// An opacity in millionths as 0 to 255.
+fn share(v: int) -> int {
+    nearest(v * 255, ONE)
+}
+
+// A channel of a colour as Paint has it: 0 blue, 1 green, 2 red.
+fn channel_of(kind: int, value: int, t: Tones, i: int) -> int {
+    let word = if kind == 1 then t.one.word else if kind == 2 then t.two.word else value
+    word >> i * 8 & 255
+}
+
+// Put a paint on the picture through a mask as large as it.
+fn ink(mut b: Bitmap, m: Mask, mut line: rows.Pixels, k: Icon, c: Paint, size: int, t: Tones) {
+    let strength = share(c.opacity)
+    if c.kind < 4 {
+        let red = channel_of(c.kind, c.value, t, 2)
+        let green = channel_of(c.kind, c.value, t, 1)
+        let blue = channel_of(c.kind, c.value, t, 0)
+        let whole = area(b)
+        stamp(mut b, whole, 0, 0, m, rect(0, 0, size, size), rgba(red, green, blue, strength))
+        return
+    }
+    let g = copy k.gradients[c.value]
+    // Where the gradient lies, in 1/256 pixel.
+    let at = [
+        placed(k, size, g.a),
+        placed(k, size, g.b),
+        placed(k, size, g.c),
+        placed(k, size, g.d),
+    ]
+    for y in 0..size {
+        var any = false
+        for x in 0..size {
+            if rows.peek8(m.cov, y * size + x) > 0 {
+                any = true
+                let v = along(g.around, at, x * 256 + 128, y * 256 + 128)
+                rows.put(mut line, x, shade_at(k, g, v, strength, t) as u32)
+            }
+        }
+        if any {
+            rows.over_through(mut b.px, y * size, line, 0, m.cov, y * size, size, 255, 0, 0)
+        }
+    }
+}
+
+// How far along a gradient a point is, 0 to 4096; 4097 if the gradient has no
+// length, which is past every stop.
+fn along(around: bool, at: List[int], x: int, y: int) -> int {
+    if around {
+        var r = at[2]
+        if r == 0 then return 4097
+        var dx = x - at[0]
+        var dy = y - at[1]
+        while r >= 16777216 {
+            r = r >> 1
+            dx = dx >> 1
+            dy = dy >> 1
+        }
+        let far = dx * dx + dy * dy
+        if far >= r * r then return 4096
+        return root(16384 * far) * 4096 / (128 * r)
+    }
+    let dx = at[2] - at[0]
+    let dy = at[3] - at[1]
+    let whole = dx * dx + dy * dy
+    if whole == 0 then return 4097
+    var part = (x - at[0]) * dx + (y - at[1]) * dy
+    if part <= 0 then return 0
+    if part >= whole then return 4096
+    if whole < 1125899906842624 then return part * 4096 / whole
+    // 4096 times this would need more than 63 bits: one bit at a time.
+    var out: int = 0
+    for _ in 0..12 {
+        part *= 2
+        out *= 2
+        if part >= whole {
+            part -= whole
+            out += 1
+        }
+    }
+    out
+}
+
+// The gradient's colour at v, ready to blend.
+fn shade_at(k: Icon, g: Gradient, v: int, strength: int, t: Tones) -> int {
+    // The last stop at or before v, or the first of all.
+    var i = g.first
+    while i + 1 < g.end && nearest(k.stops[i * 4 + 4] * 4096, ONE) <= v {
+        i += 1
+    }
+    let from = nearest(k.stops[i * 4] * 4096, ONE)
+    let last = i + 1 == g.end || v < from
+    let to = if last then from + 1 else nearest(k.stops[i * 4 + 4] * 4096, ONE)
+    let j = if last then i else i + 1
+    let much = if last then 0 else v - from
+    var c = [0, 0, 0]
+    for n in 0..3 {
+        let a = channel_of(k.stops[i * 4 + 1], k.stops[i * 4 + 2], t, n)
+        let b = channel_of(k.stops[j * 4 + 1], k.stops[j * 4 + 2], t, n)
+        c[n] = nearest(a * (to - from - much) + b * much, to - from)
+    }
+    let a = share(k.stops[i * 4 + 3])
+    let b = share(k.stops[j * 4 + 3])
+    let clear = nearest(a * (to - from - much) + b * much, to - from)
+    rgba(c[2], c[1], c[0], times(clear, strength)).word
 }

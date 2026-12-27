@@ -927,14 +927,14 @@ red = ["round.fill", "round.cut"]
 [[plant]]
 name = "leave out the discs of a stroke"
 file = "path.lu"
-within = "pub fn stroke_path("
+within = "fn stroke_into("
 edits = [["add_disc(mut q, p.xs[i], p.ys[i], half_of(thick))", ""]]
 red = ["path.stroke", "path.stroke_extremes"]
 
 [[plant]]
 name = "leave a closed stroke open"
 file = "path.lu"
-within = "pub fn stroke_path("
+within = "fn stroke_into("
 edits = [["if p.closed[c] {", "if false {"]]
 red = ["path.stroke"]
 
