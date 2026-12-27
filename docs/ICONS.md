@@ -78,9 +78,12 @@ The picture is S by S pixels. `near` and the filling of paths are those of [PIXE
 
 ## How much work a picture is
 
-Whoever draws allows a number, and an icon that needs more is refused before anything is drawn. A line of an outline is 8, and 1
-more for each sample line of the picture between its ends, 32 to a pixel. Each shape counts the lines of its path, after its curves
-are cut and with those that close its contours, whether it is filled or not; a stroke also counts the lines of its discs and pieces.
+Icon files come from outside the program, and a hostile or a broken one must not stall it: a file of 1 KB can ask for
+millions of steps, and one of 1 MB for billions. So the work is counted, and an icon that asks for more than it is allowed
+is refused before anything is drawn. The usual number is `ICON_WORK`, 400,000; whoever draws may give another. A line of an
+outline is 8, and 1 more for each sample line of the picture between its ends, 32 to a pixel. Each shape counts the lines of
+its path, after its curves are cut and with those that close its contours, whether it is filled or not; a stroke also counts
+the lines of its discs and pieces.
 
 ## What a file does not say
 

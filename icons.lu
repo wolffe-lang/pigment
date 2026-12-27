@@ -43,11 +43,16 @@ pub struct Icons {
     work: int,
 }
 
+/// The most work one picture may ask for, unless a caller has a reason to say
+/// otherwise. Icon files come from outside the program, and a hostile or a broken
+/// one must not stall it: a file of 1 KB can ask for millions. A folder of 512
+/// pixels takes about 50,000, and the dearest of the desktop's own icons 305,064.
+/// docs/ICONS.md says how work is counted.
+pub const ICON_WORK: int = 400000
+
 /// A place for icons. It keeps finished pictures of at most `room` bytes, four
-/// for each pixel; the bytes of the screen are a good number. A picture that
-/// asks for more than `work` is refused: one for each crossing of an outline
-/// with a sample line, 32 to a pixel's height, and eight for each line of it. A
-/// folder of 512 pixels takes about 50,000, and 4,000,000 is a good number.
+/// for each pixel; the bytes of the screen are a good number. An icon that asks
+/// for more than `work` is refused; give ICON_WORK.
 pub fn icons(room: int, work: int) -> Icons {
     assert(room >= 0 && work >= 0)
     Icons {

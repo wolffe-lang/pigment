@@ -371,7 +371,7 @@ fn frames(least: int) -> !int {
     for c in words.bytes() {
         (mut file).push(c)
     }
-    var kept = pigment.icons(0, 4000000)
+    var kept = pigment.icons(0, pigment.ICON_WORK)
     let icon = pigment.add_icon(mut kept, take pigment.read_icon(file)?)
     var cover = pigment.mask(512, 512)?
     for x in 0..512 {

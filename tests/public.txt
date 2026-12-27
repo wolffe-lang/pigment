@@ -110,3 +110,4 @@ fn add_icon
 fn drop_icon
 fn icon_ready
 fn draw_icon
+const ICON_WORK
