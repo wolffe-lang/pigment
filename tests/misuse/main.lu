@@ -74,6 +74,12 @@ fn main() -> !int {
             var p = pigment.path()
             pigment.close_path(mut p)
         },
+        "path.cleared" => {
+            var p = pigment.path()
+            pigment.move_to(mut p, 5, 5)
+            pigment.clear_path(mut p)
+            pigment.line_to(mut p, 5, 5)
+        },
         "path.far" => {
             var p = pigment.path()
             pigment.move_to(mut p, 0, 536870913)

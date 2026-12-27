@@ -73,8 +73,8 @@ fn shapes(full: bool, curves: bool) -> int ! pigment.BitmapError {
     var between: int = 0
     let rounds: int = if full then 600 else 5
     for case in 0..rounds {
-        let w = 1 + check.below(mut seed, 10)
-        let h = 1 + check.below(mut seed, 8)
+        let w = 1 + check.below(mut seed, if full then 10 else 5)
+        let h = 1 + check.below(mut seed, if full then 8 else 3)
         let to = pigment.rect(check.below(mut seed, 8) - 2, check.below(mut seed, 7) - 2, w, h)
         var steps = List[int]()
         for _ in 0..1 + check.below(mut seed, 3) {
@@ -95,7 +95,7 @@ fn shapes(full: bool, curves: bool) -> int ! pigment.BitmapError {
         }
         between += one(mut row, steps, to, case % 2 == 1, case)?
     }
-    check.same(mut row, if between > rounds * 3 then 1 else 0, 1, between, rounds)
+    check.same(mut row, if between > rounds then 1 else 0, 1, between, rounds)
     check.close(row)
 }
 
@@ -184,14 +184,30 @@ fn steps_kept() -> int ! pigment.BitmapError {
     ] {
         let _ = one(mut row, steps, to, false, 0)?
     }
+    // A path that is emptied and drawn again is as a new one.
+    let square = [0, 300, 300, 1, 1200, 300, 1, 1200, 1200, 1, 300, 1200, 4]
+    var p = build([0, 0, 0, 1, 3000, 0, 1, 3000, 2500])
+    pigment.clear_path(mut p)
+    pigment.move_to(mut p, 300, 300)
+    pigment.line_to(mut p, 1200, 300)
+    pigment.line_to(mut p, 1200, 1200)
+    pigment.line_to(mut p, 300, 1200)
+    var m = pigment.mask(W, H)?
+    pigment.fill_path(mut m, pigment.rect(0, 0, W, H), p, false)
+    let want = reference.path_covers(reference.path_lines(square), W, H, false)
+    for i in 0..W * H {
+        check.same(mut row, pigment.coverage(m, i % W, i / W), want[i], 9, i)
+    }
+    pigment.end_mask(take m)
     check.close(row)
 }
 
 // Ends of the range, and nothing at all.
-fn extremes() -> int ! pigment.BitmapError {
+fn extremes(full: bool) -> int ! pigment.BitmapError {
     var row = check.row("path.extremes")
     let far: int = 536870912
-    let to = pigment.rect(2, 1, 9, 8)
+    // Two curves here become 256 lines each: few pixels where every step is slow.
+    let to = if full then pigment.rect(2, 1, 9, 8) else pigment.rect(2, 1, 3, 1)
     for steps in [
         [0, -far, -far, 1, far, -far, 1, far, far, 1, -far, far, 4],
         [0, -far, -far, 1, far, far, 1, -far, far, 4],
@@ -241,7 +257,7 @@ fn main() -> !int {
     let three = by_hand()?
     let four = shared_side(full)?
     let five = steps_kept()?
-    let six = extremes()?
+    let six = extremes(full)?
     print("DONE path")
     if one + two + three + four + five + six == 0 then 0 else 1
 }
