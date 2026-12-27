@@ -972,3 +972,91 @@ file = "path.lu"
 within = "pub fn stroke_path("
 edits = [["thick <= THICKEST", "true"]]
 red = ["stroke.thick"]
+
+[[plant]]
+name = "reflect a handle after any curve"
+file = "icon.lu"
+within = "fn read_steps("
+gate = "icons"
+edits = [["curve == mine", "curve > 0"]]
+red = ["icons.good"]
+
+[[plant]]
+name = "count small letters from where the contour began"
+file = "icon.lu"
+within = "fn read_steps("
+gate = "icons"
+edits = [["if k % 2 == 0 then x else y", "if k % 2 == 0 then sx else sy"]]
+red = ["icons.good"]
+
+[[plant]]
+name = "stay at the last point after closing"
+file = "icon.lu"
+within = "fn read_steps("
+gate = "icons"
+edits = [["            x = sx\n            y = sy\n            curve = 0", "            curve = 0"]]
+red = ["icons.good"]
+
+[[plant]]
+name = "take an attribute twice"
+file = "icon.lu"
+within = "fn one_attribute("
+gate = "icons"
+edits = [["name >= 0 && r.has[name]", "false"]]
+red = ["icons.refused"]
+
+[[plant]]
+name = "drop a seventh digit without a word"
+file = "icon.lu"
+within = "fn number_at("
+gate = "icons"
+edits = [["places > 6", "places > 7"]]
+red = ["icons.refused"]
+
+[[plant]]
+name = "take half of a pair of characters"
+file = "icon.lu"
+within = "fn character("
+gate = "icons"
+edits = [["c == 0xed && d > 0x9f", "false"]]
+red = ["icons.refused"]
+
+[[plant]]
+name = "give two gradients one id"
+file = "icon.lu"
+within = "fn one_value("
+gate = "icons"
+edits = [[" || gradient_named(r, b, at, end) >= 0", ""]]
+red = ["icons.refused"]
+
+[[plant]]
+name = "let a value lie twice as far out"
+file = "icon.lu"
+within = "fn measure("
+gate = "icons"
+edits = [["32 * r.icon.box * ONE", "64 * r.icon.box * ONE"]]
+red = ["icons.refused"]
+
+[[plant]]
+name = "let a round corner pass half the side"
+file = "icon.lu"
+within = "fn rect_steps("
+gate = "icons"
+edits = [["smaller(round, v[WIDTH] / 2)", "round"]]
+red = ["icons.good"]
+
+[[plant]]
+name = "make handles from part of the product"
+file = "icon.lu"
+within = "fn curb("
+gate = "icons"
+edits = [["high % 100000 * 100000 + low", "low"]]
+red = ["icons.good"]
+
+[[plant]]
+name = "take a file that goes on after its end"
+file = "icon.lu"
+within = "fn read_file("
+gate = "icons"
+edits = [["if between(mut r, b)? != 0 {", "if false {"]]
+red = ["icons.refused"]
