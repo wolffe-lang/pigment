@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""The flattener: what a drawing tool writes, against the same drawing by hand.
+
+    flatten.pairs      pixel for pixel the same at 16, 32, 64, 128, 256 and 512, and taken by the reader
+    flatten.again      its own output, put through once more, comes out byte for byte
+    flatten.refuses    each thing it cannot say, by its name and line
+    flatten.nested     random groups and transforms, against the points moved one by one
+    flatten.licence    a comment about a licence or copyright stays, word for word; others go
+    flatten.tones      a colour that was named becomes its tone, and no other does
+"""
+import random
+import sys
+from math import cos, hypot, radians, sin
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flatcases  # noqa: E402
+from flatten import Refused, flatten  # noqa: E402
+from icondraw import draw  # noqa: E402
+from iconfile import ONE, Fault, read  # noqa: E402
+
+# Planted faults are looked for at two sizes only: they show there, and drawing the large ones is slow.
+SIZES = (16, 64) if "--small" in sys.argv else (16, 32, 64, 128, 256, 512)
+bad = 0
+
+
+def wrong(text):
+    global bad
+    bad += 1
+    print("FAIL", text)
+
+
+def taken(row, name, text):
+    try:
+        return read(text.encode())
+    except Fault as f:
+        wrong(f"{row} {name}: the reader refuses it: {f}\n{text}")
+
+
+for name, tool, hand in flatcases.PAIRS:
+    try:
+        flat = flatten(tool)[0]
+    except Refused as f:
+        wrong(f"flatten.pairs {name}: {f}")
+        continue
+    one, two = taken("flatten.pairs", name, flat), taken("flatten.pairs", name, hand)
+    if one and two:
+        for size in SIZES:
+            a, b = (draw(x, size, [(1, 2, 3), (4, 5, 6)]) for x in (one, two))
+            off = sum(u != v for r, s in zip(a, b) for u, v in zip(r, s))
+            if off:
+                wrong(f"flatten.pairs {name}: {off} pixels at {size}\n{flat}")
+                break
+    if flatten(flat)[0] != flat:
+        wrong(f"flatten.again {name}:\n{flat}{flatten(flat)[0]}")
+files = [(why, flatcases.OPEN + "\n" + inside + "</svg>", 2) for why, inside in flatcases.REFUSALS] + [(*x, None) for x in flatcases.OTHERS]
+for why, text, line in files:
+    try:
+        wrong(f"flatten.refuses {why}: it was taken: {flatten(text)[0]}\n    {text}")
+    except Refused as f:
+        if f.why != why or line and f.line != line:
+            wrong(f"flatten.refuses {why}: {f}: {text}")
+pick = random.Random(11)
+for case in range(300):
+    # Each move as text, and as what it does to a point; the innermost is done first.
+    moves = []
+    for _ in range(pick.randrange(1, 6)):
+        a, b = round(pick.uniform(-3, 3), 2), round(pick.uniform(-3, 3), 2)
+        moves.append(pick.choice([
+            (f"translate({a},{b})", lambda x, y, a=a, b=b: (x + a, y + b)),
+            (f"scale({a / 2} {b / 2})", lambda x, y, a=a, b=b: (x * (a / 2), y * (b / 2))),
+            (f"rotate({a * 60})", lambda x, y, t=radians(a * 60): (x * cos(t) - y * sin(t), x * sin(t) + y * cos(t))),
+            (f"matrix(1 {a} {b} 1 2 3)", lambda x, y, a=a, b=b: (x + b * y + 2, a * x + y + 3))]))
+    points = [(round(pick.uniform(0, 9), 1), round(pick.uniform(0, 9), 1)) for _ in range(3)]
+    text = "<path d=\"M" + "L".join(f"{x} {y}" for x, y in points) + "Z\"/>"
+    for word, _ in reversed(moves):
+        text = f'<g transform="{word}">{text}</g>' if pick.random() < .7 or "transform" in text.split(">")[0] else text.replace("<path", f'<path transform="{word}"').replace("<g>", "")
+    for _, move in reversed(moves):
+        points = [move(*p) for p in points]
+    flat = flatten(flatcases.OPEN + text + "</svg>")[0]
+    got = [float(v) for v in flat.split(' d="M')[1].split("Z")[0].replace("L", " ").split()]
+    if max(abs(a - b) for a, b in zip(got, [c for p in points for c in p])) > 1e-6:
+        wrong(f"flatten.nested {case}: {got} not {points}\n{text}")
+blue = flatten(flatcases.OPEN + '<rect width="9" height="9" fill="#5294E2"/><circle r="4" fill="#5294e3"/></svg>', {"#5294e2": 1})[0]
+if 'fill="var(--tone-1, #5294e2)"' not in blue or 'fill="#5294e3"' not in blue:
+    wrong(f"flatten.tones {blue}")
+words = "SPDX-License-Identifier: GPL-3.0-or-later. Copyright \u00a9 2026, all of it"
+for where in ("<!-- %s -->\n" + flatcases.OPEN + "<!-- made by a tool --><rect width=\"9\" height=\"9\"/></svg>",
+              flatcases.OPEN + "<g><!--%s--><rect width=\"9\" height=\"9\"/></g></svg><!-- made by a tool -->"):
+    text, dropped = flatten(where % words)
+    if not text.startswith(f"<!-- {words} -->\n<svg") or "made by" in text or dropped != ["a comment"]:
+        wrong(f"flatten.licence {dropped}:\n{text}")
+    taken("flatten.licence", "", text)
+    if flatten(text)[0] != text:
+        wrong("flatten.licence: not the same the second time")
+print("RED" if bad else "GREEN", f"flatten: {len(flatcases.PAIRS)} pairs, {len(files)} refusals, 300 nested, {bad} wrong")
+sys.exit(1 if bad else 0)

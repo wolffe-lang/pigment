@@ -1,7 +1,7 @@
 # Icon files
 
 Icons are SVG files. pigment takes a small, exact part of SVG and refuses everything else by name, so that a file is drawn as
-written or not at all.
+written or not at all. What a drawing tool exports goes through `tools/flatten-icon` first.
 Numbers in brackets are sections of SVG 2 unless they say otherwise.
 
 ## The file
@@ -88,3 +88,33 @@ the lines of its discs and pieces.
 ## What a file does not say
 
 Without a rule a fill is `nonzero`. An opacity that is not written is 1.
+
+## From a drawing tool
+
+`tools/flatten-icon IN.svg OUT.svg [--tone '#5294e2=1' ...]` turns a file that a drawing tool wrote into this form. The outcome is
+the same drawing, or a refusal by name; it never comes close. It is used when a set of icons is made and never on a user's machine.
+
+- *Taken:* arcs, as cubics of a quarter turn at most (B.2.4, B.2.5); groups and every `transform`, applied; `ellipse`, `line`, `polyline`,
+  `polygon` and `rect` with two radii, as paths; the units px, pt, pc, mm, cm and in, 96 pixels an inch; a `viewBox` with its corner
+  elsewhere; `style`; colour names, `rgb()` and colours with opacity; gradients in the shape's own box, with a transform, or taking from
+  another; opacity on one fill or stroke; a clip that covers the whole box. A colour named with `--tone` becomes that tone.
+- *Left out, and listed:* names, notes, what belongs to the tool, comments. A comment about a licence or copyright stays, word for word.
+- *Refused:* `text`, `filter`, `mask`, `image`, `script`, `style_sheet`, `use`, `pattern`, `marker`, `animation`, `dashes`, `clip` (one that cuts
+  something), `group_opacity` (over more than one fill or stroke), `blend`, `percent`, `hidden`, `stroke_shape` (stretched unevenly),
+  `gradient_shape` (a circle of colour that became an ellipse, a focus, repeating), `caps` (an end or corner that is not round), `box` (not
+  square or not whole), `unknown`, `not_formed`.
+
+Numbers are worked out in double precision and written to the nearest millionth. That is the only rounding.
+
+## A set of icons
+
+`tools/check-icons DIR` checks a set. `names.txt` lists it, a line for each name: `folder.home both` is a filled icon and an outline,
+`go.back outline` only an outline. The filled one is `folder.home.svg`, the outline `folder.home-16.svg`. Where a drawing tool was used its
+file is kept as `drawn/folder.home.svg`, and the check asks that the flattener still gives the kept output, byte for byte.
+
+- The first comment of every file names its licence with `SPDX-License-Identifier:`.
+- A filled icon has a box of 64, uses only the two tones, and leaves 4 free on each side. An outline has a box of 16, only strokes of 1.5
+  in the first tone, and leaves 1.
+- Every gradient is used, every name has its files, and every file has its name.
+- Icon files come from outside the program that draws them, and one must not stall it. So the work of a filled icon is at most 400,000 at
+  512 pixels, and of an outline at most 200,000 at 64.

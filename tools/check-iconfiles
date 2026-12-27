@@ -19,7 +19,9 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flatcases  # noqa: E402
 import iconcases  # noqa: E402
+from flatten import flatten  # noqa: E402
 from iconfile import ONE, Fault, read  # noqa: E402
 from icondraw import draw as picture  # noqa: E402
 from said import errors  # noqa: E402
@@ -136,7 +138,8 @@ def main():
     engines = a.engine or ["native", "checked", "lupin"]
     files_at, pictures_at = (build(home, x, a.tree, "native" in engines) for x in ("iconfiles", "iconpictures"))
     draw, bad = random.Random(20261227), 0
-    good = [iconcases.GOOD.encode(), iconcases.STEP.encode(), *[iconcases.made(draw) for _ in range(a.many // 4)]]
+    pairs = [x.encode() for _, tool, hand in flatcases.PAIRS for x in (flatten(tool)[0], hand)]
+    good = [iconcases.GOOD.encode(), iconcases.STEP.encode(), *pairs, *[iconcases.made(draw) for _ in range(a.many // 4)]]
     for i, data in enumerate(good):
         if not answer(data).startswith("ok"):
             print(f"FAIL icons.good: the Python reader refuses file {i}: {answer(data)}\n    {data[:2000]}")
