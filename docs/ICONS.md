@@ -1,7 +1,7 @@
 # Icon files
 
 Icons are SVG files. pigment takes a small, exact part of SVG and refuses everything else by name, so that a file is drawn as
-written or not at all. It reads them; it does not draw them yet.
+written or not at all.
 Numbers in brackets are sections of SVG 2 unless they say otherwise.
 
 ## The file
@@ -51,10 +51,37 @@ at the tag's start; so is what is wrong with an element as a whole.
 | `path`, `arc` | path data; an arc |
 | `stroke` | a cap or join that is not round, or a stroke's attribute without a stroke |
 
-## What a file means
+## How it is drawn
 
-- A command's small letters count from where the path is, and are added up exactly, in millionths of a unit.
-- `rect` and `circle` become paths, beginning and turning as in 10.2 and 10.3. A quarter circle or ellipse is one cubic with
-  handles 0.5522847498 r long, to the nearest millionth, a half going up. `rx` serves both directions, each at most half
-  that side, in whole millionths.
-- Without a rule a fill is `nonzero`. An opacity that is not written is 1.
+The picture is S by S pixels. `near` and the filling of paths are those of [PIXELS.md](PIXELS.md).
+
+1. *Placing.* v units go to `near(v * 256 * S / N)`, in 1/256 pixel: every coordinate and handle, and every width and radius.
+   Relative path data is added up before that, exactly.
+2. *Shapes.* `rect` and `circle` are paths, beginning and turning as in 10.2 and 10.3. A quarter circle or ellipse is one
+   cubic with handles `near(0.5522847498 r)`, r in millionths of a unit. `rx` serves both directions, each at most half that
+   side, in whole millionths.
+3. *Fill.* The path by its rule, `nonzero` if none is written.
+4. *Stroke.* The path's lines, after its curves are cut. With h = `near(width / 2)`: around every point a disc, four cubics as
+   in 2 but in 1/256 pixel; along every line from a to b the four corners a - n, b - n, b + n, a + n, where
+   n = (near(-dy h 256 / L), near(dx h 256 / L)) and L = isqrt(65536 (dx^2 + dy^2)). For n alone, dx and dy are first
+   halved, each to the whole number below, as often as it takes until both lie within 2^22, or 16384 pixels. All pieces
+   together are one path, filled as `nonzero`. A contour that is closed has a line from its last point to its first.
+5. *Gradient.* For the middle of a pixel p, t is a whole number from 0 to 4096, cut to that. Linear:
+   floor(4096 ((p - p1) . (p2 - p1)) / |p2 - p1|^2). Radial: floor(4096 isqrt(16384 |p - c|^2) / (128 r)), where r and
+   both parts of p - c are first halved, each to the whole number below, as often as it takes until r is below 2^24. An offset o becomes
+   near(4096 o). Before the first stop its colour holds and from the last on the last's; between two, each of red, green,
+   blue and opacity is near((a (o2 - t) + b (t - o1)) / (o2 - o1)). Of stops at one place the later holds from there on.
+   If p1 = p2 or r = 0 after placing, the last stop's colour is everywhere.
+6. *Colour.* An opacity o becomes near(255 o). A gradient's opacity and the paint's are multiplied by q; then red, green and
+   blue by the result; then all four by the coverage; then the colour goes over the picture, which starts clear.
+   Shapes go in the file's order, and a shape's stroke over its fill.
+
+## How much work a picture is
+
+Whoever draws allows a number, and an icon that needs more is refused before anything is drawn. A line of an outline is 8, and 1
+more for each sample line of the picture between its ends, 32 to a pixel. Each shape counts the lines of its path, after its curves
+are cut and with those that close its contours, whether it is filled or not; a stroke also counts the lines of its discs and pieces.
+
+## What a file does not say
+
+Without a rule a fill is `nonzero`. An opacity that is not written is 1.
