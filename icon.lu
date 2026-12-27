@@ -74,16 +74,1123 @@ pub struct Icon {
     stops: List[int],
 }
 
-/// Read an icon file, given as its bytes.
-#[allow(w1002)]
+const ONE: int = 1000000
+
+// The reasons, in the order of IconError.
+const NOT_TEXT: int = 0
+
+const NOT_FORMED: int = 1
+
+const NOT_ALLOWED: int = 2
+
+const ELEMENT: int = 3
+
+const ATTRIBUTE: int = 4
+
+const MISSING: int = 5
+
+const NUMBER: int = 6
+
+const UNIT: int = 7
+
+const RANGE: int = 8
+
+const COLOUR: int = 9
+
+const REFERENCE: int = 10
+
+const PATH: int = 11
+
+const ARC: int = 12
+
+const STROKE: int = 13
+
+fn why_name(why: int) -> str {
+    match why {
+        0 => "not_text",
+        1 => "not_formed",
+        2 => "not_allowed",
+        3 => "element",
+        4 => "attribute",
+        5 => "missing",
+        6 => "number",
+        7 => "unit",
+        8 => "range",
+        9 => "colour",
+        10 => "reference",
+        11 => "path",
+        12 => "arc",
+        _ => "stroke",
+    }
+}
+
+fn why_error(why: int) -> () ! IconError {
+    match why {
+        0 => { return not_text },
+        1 => { return not_formed },
+        2 => { return not_allowed },
+        3 => { return element },
+        4 => { return attribute },
+        5 => { return missing },
+        6 => { return number },
+        7 => { return unit },
+        8 => { return range },
+        9 => { return colour },
+        10 => { return reference },
+        11 => { return path },
+        12 => { return arc },
+        _ => { return stroke },
+    }
+}
+
+// Elements, by number.
+const SVG: int = 0
+
+const DEFS: int = 1
+
+const LINEAR: int = 2
+
+const RADIAL: int = 3
+
+const STOP: int = 4
+
+const OUTLINE: int = 5
+
+const RECT: int = 6
+
+const CIRCLE: int = 7
+
+fn element_name(i: int) -> str {
+    match i {
+        0 => "svg",
+        1 => "defs",
+        2 => "linearGradient",
+        3 => "radialGradient",
+        4 => "stop",
+        5 => "path",
+        6 => "rect",
+        _ => "circle",
+    }
+}
+
+// Attributes, by number. Those from X on hold a number.
+fn attribute_name(i: int) -> str {
+    match i {
+        0 => "xmlns",
+        1 => "viewBox",
+        2 => "id",
+        3 => "gradientUnits",
+        4 => "stop-color",
+        5 => "d",
+        6 => "fill",
+        7 => "fill-rule",
+        8 => "stroke",
+        9 => "stroke-linecap",
+        10 => "stroke-linejoin",
+        11 => "x",
+        12 => "y",
+        13 => "cx",
+        14 => "cy",
+        15 => "x1",
+        16 => "y1",
+        17 => "x2",
+        18 => "y2",
+        19 => "width",
+        20 => "height",
+        21 => "r",
+        22 => "stroke-width",
+        23 => "rx",
+        24 => "offset",
+        25 => "stop-opacity",
+        26 => "fill-opacity",
+        _ => "stroke-opacity",
+    }
+}
+
+const XMLNS: int = 0
+
+const VIEW_BOX: int = 1
+
+const ID: int = 2
+
+const UNITS: int = 3
+
+const STOP_COLOR: int = 4
+
+const DATA: int = 5
+
+const FILL: int = 6
+
+const FILL_RULE: int = 7
+
+const STROKED: int = 8
+
+const LINECAP: int = 9
+
+const LINEJOIN: int = 10
+
+const X: int = 11
+
+const Y: int = 12
+
+const CX: int = 13
+
+const CY: int = 14
+
+const X1: int = 15
+
+const Y1: int = 16
+
+const X2: int = 17
+
+const Y2: int = 18
+
+const WIDTH: int = 19
+
+const HEIGHT: int = 20
+
+const R: int = 21
+
+const STROKE_WIDTH: int = 22
+
+const RX: int = 23
+
+const OFFSET: int = 24
+
+const STOP_OPACITY: int = 25
+
+const FILL_OPACITY: int = 26
+
+const STROKE_OPACITY: int = 27
+
+const ATTRIBUTES: int = 28
+
+// The attributes an element must have, one bit each. Of several that are
+// missing the first by number is named.
+fn needed(i: int) -> int {
+    match i {
+        0 => 0x3,
+        1 => 0,
+        2 => 0x7800c,
+        3 => 0x20600c,
+        4 => 0x1000010,
+        5 => 0x60,
+        6 => 0x181840,
+        _ => 0x206040,
+    }
+}
+
+// The attributes it may have besides, by element.
+fn optional(i: int) -> int {
+    match i {
+        0 => 0,
+        1 => 0,
+        2 => 0,
+        3 => 0,
+        4 => 0x2000000,
+        5 => 0xc400780,
+        6 => 0xcc00780,
+        _ => 0xc400780,
+    }
+}
+
+fn has_bit(bits: int, name: int) -> bool {
+    bits >> name & 1 == 1
+}
+
+// Where the reading is, and what it has.
+struct Reading {
+    at: int,
+    icon: Icon,
+    // Values of the tag at hand, by attribute; `has` says which are there. A
+    // paint or colour is its kind in `values` and its value in `more`.
+    values: List[int],
+    more: List[int],
+    has: List[bool],
+    had_defs: bool,
+    // The elements that are open, and where each began.
+    open: List[int],
+    began: List[int],
+    // The fault, once there is one.
+    why: int,
+    wrong_at: int,
+    word: str,
+}
+
+// Say what is wrong and stop.
+fn wrong(mut r: Reading, why: int, at: int, word: str) -> () ! {stop} {
+    r.why = why
+    r.wrong_at = at
+    r.word = word
+    return stop
+}
+
+// The characters from 32 to 126.
+const PRINTED: str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{{|}}~"
+
+// Some bytes of the file as a word, at most 30, for a fault.
+fn words(b: List[byte], from: int, end: int) -> str {
+    var out = ""
+    for i in from..smaller(end, from + 30) {
+        let c = b[i] as int - 32
+        if c >= 0 && c < 95 {
+            let one = PRINTED[c..c + 1]
+            out = "{out}{one}"
+        }
+    }
+    out
+}
+
+// The same, about a word that stands in the file.
+fn wrong_here(mut r: Reading, b: List[byte], why: int, at: int, from: int, end: int) -> () ! {
+    stop,
+} {
+    wrong(mut r, why, at, words(b, from, end))
+}
+
+fn is_space(c: int) -> bool {
+    c == 32 || c >= 9 && c <= 10 || c == 13
+}
+
+fn is_letter(c: int) -> bool {
+    c >= 65 && c <= 90 || c >= 97 && c <= 122
+}
+
+fn is_digit(c: int) -> bool {
+    c >= 48 && c <= 57
+}
+
+// The byte at hand, or 0 at the end. One that may not stand in a file is a fault.
+fn byte_here(mut r: Reading, b: List[byte]) -> int ! {stop} {
+    if r.at >= b.len then return 0
+    let c = b[r.at] as int
+    if c > 126 || c < 32 && !is_space(c) {
+        wrong(mut r, NOT_TEXT, r.at, "")?
+    }
+    c
+}
+
+// Skip white space. The answer is whether there was any.
+fn spaces(mut r: Reading, b: List[byte]) -> bool ! {stop} {
+    let from = r.at
+    while is_space(byte_here(mut r, b)?) {
+        r.at += 1
+    }
+    r.at > from
+}
+
+fn need(mut r: Reading, b: List[byte], c: int, word: str) -> () ! {stop} {
+    if byte_here(mut r, b)? != c {
+        wrong(mut r, NOT_FORMED, r.at, word)?
+    }
+    r.at += 1
+}
+
+// Skip a name; the answer is where it began.
+fn name_here(mut r: Reading, b: List[byte]) -> int ! {stop} {
+    let from = r.at
+    var c = byte_here(mut r, b)?
+    while is_letter(c) || r.at > from && (is_digit(c) || c == 45) {
+        r.at += 1
+        c = byte_here(mut r, b)?
+    }
+    if r.at == from {
+        wrong(mut r, NOT_FORMED, r.at, "name")?
+    }
+    if c == 58 {
+        wrong(mut r, NOT_ALLOWED, from, "colon")?
+    }
+    from
+}
+
+// Whether the bytes from `from` to `end` are this word.
+fn same(b: List[byte], from: int, end: int, word: str) -> bool {
+    if end - from != word.len || end > b.len then return false
+    for i in 0..word.len {
+        if b[from + i] != word.bytes()[i] then return false
+    }
+    true
+}
+
+fn starts(b: List[byte], from: int, word: str) -> bool {
+    same(b, from, from + word.len, word)
+}
+
+// How many bytes the character at i takes, 0 if it is not one of UTF-8 or is a
+// control character.
+fn character(b: List[byte], i: int) -> int {
+    let c = b[i] as int
+    if c < 128 {
+        return if c == 127 || c < 32 && !is_space(c) then 0 else 1
+    }
+    let n: int = if c >= 0xc2 && c < 0xe0 {
+        2
+    } else if c >= 0xe0 && c < 0xf0 {
+        3
+    } else if c >= 0xf0 && c < 0xf5 {
+        4
+    } else {
+        0
+    }
+    if n == 0 || n > b.len - i then return 0
+    for k in 1..n {
+        let d = b[i + k] as int
+        if d < 128 || d > 191 then return 0
+    }
+    // Too long a form, half of a pair, or past the last character.
+    let d = b[i + 1] as int
+    if c == 0xe0 && d < 0xa0 ||
+        c == 0xed && d > 0x9f ||
+        c == 0xf0 && d < 0x90 ||
+        c == 0xf4 && d > 0x8f {
+        return 0
+    }
+    n
+}
+
+fn comment(mut r: Reading, b: List[byte]) -> () ! {stop} {
+    r.at += 4
+    while true {
+        if r.at >= b.len {
+            wrong(mut r, NOT_FORMED, r.at, "comment")?
+        }
+        if starts(b, r.at, "--") {
+            r.at += 2
+            need(mut r, b, 62, "comment")?
+            return
+        }
+        let n = character(b, r.at)
+        if n == 0 {
+            wrong(mut r, NOT_TEXT, r.at, "")?
+        }
+        r.at += n
+    }
+}
+
+// Skip space and comments. Then 0 is the end of the file, 1 a tag that opens
+// and 2 one that closes.
+fn between(mut r: Reading, b: List[byte]) -> int ! {stop} {
+    while true {
+        let _ = spaces(mut r, b)?
+        let c = byte_here(mut r, b)?
+        if c == 0 then return 0
+        if c != 60 {
+            wrong(mut r, NOT_ALLOWED, r.at, if c == 38 then "entity" else "text")?
+        }
+        if starts(b, r.at, "<!--") {
+            comment(mut r, b)?
+            continue
+        }
+        if starts(b, r.at, "<!DOCTYPE") {
+            wrong(mut r, NOT_ALLOWED, r.at, "DOCTYPE")?
+        }
+        if starts(b, r.at, "<![CDATA[") {
+            wrong(mut r, NOT_ALLOWED, r.at, "CDATA")?
+        }
+        if starts(b, r.at, "<?") {
+            wrong(mut r, NOT_ALLOWED, r.at, "instruction")?
+        }
+        return if starts(b, r.at, "</") then 2 else 1
+    }
+    0
+}
+
+// The element that may hold this one; -1 for the root. Both gradients count as
+// LINEAR.
+fn holder(kind: int) -> int {
+    match kind {
+        0 => -1,
+        1 => SVG,
+        2 => DEFS,
+        3 => DEFS,
+        4 => LINEAR,
+        _ => SVG,
+    }
+}
+
+fn read_file(mut r: Reading, b: List[byte]) -> () ! {stop} {
+    for first in [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<?xml version='1.0' encoding='UTF-8'?>",
+        "<?xml version=\"1.0\" encoding='UTF-8'?>",
+        "<?xml version='1.0' encoding=\"UTF-8\"?>",
+    ] {
+        if starts(b, 0, first) {
+            r.at = first.len
+        }
+    }
+    if between(mut r, b)? != 1 {
+        wrong(mut r, MISSING, r.at, "svg")?
+    }
+    tag(mut r, b)?
+    while r.open.len > 0 {
+        let kind = r.open[r.open.len - 1]
+        match between(mut r, b)? {
+            0 => wrong(mut r, NOT_FORMED, r.at, element_name(kind))?,
+            1 => tag(mut r, b)?,
+            _ => {
+                let start = r.at
+                r.at += 2
+                let from = name_here(mut r, b)?
+                if !same(b, from, r.at, element_name(kind)) {
+                    wrong(mut r, NOT_FORMED, start, element_name(kind))?
+                }
+                let _ = spaces(mut r, b)?
+                need(mut r, b, 62, ">")?
+                let began = r.began[r.began.len - 1]
+                let _ = (mut r.open).pop() else |_| 0
+                let _ = (mut r.began).pop() else |_| 0
+                ended(mut r, kind, began)?
+            },
+        }
+    }
+    if between(mut r, b)? != 0 {
+        wrong(mut r, NOT_FORMED, r.at, "end")?
+    }
+}
+
+// One tag that opens an element, with all its attributes.
+fn tag(mut r: Reading, b: List[byte]) -> () ! {stop} {
+    let start = r.at
+    r.at += 1
+    let from = name_here(mut r, b)?
+    var kind: int = -1
+    for i in 0..8 {
+        if same(b, from, r.at, element_name(i)) {
+            kind = i
+        }
+    }
+    let top = if r.open.len == 0 then -1 else r.open[r.open.len - 1]
+    let inside = if top == RADIAL then LINEAR else top
+    if kind < 0 || holder(kind) != inside || kind == DEFS && (r.had_defs || r.icon.shapes.len > 0) {
+        wrong_here(mut r, b, ELEMENT, start, from, r.at)?
+    }
+    if kind == DEFS {
+        r.had_defs = true
+    }
+    for i in 0..ATTRIBUTES {
+        r.has[i] = false
+    }
+    let steps = r.icon.steps.len
+    while true {
+        let spaced = spaces(mut r, b)?
+        let c = byte_here(mut r, b)?
+        if c == 47 || c == 62 {
+            break
+        }
+        if !spaced {
+            wrong(mut r, NOT_FORMED, r.at, "space")?
+        }
+        one_attribute(mut r, b, kind)?
+    }
+    let empty = byte_here(mut r, b)? == 47
+    if empty {
+        r.at += 1
+    }
+    need(mut r, b, 62, ">")?
+    for name in 0..ATTRIBUTES {
+        if has_bit(needed(kind), name) && !r.has[name] {
+            wrong(mut r, MISSING, start, attribute_name(name))?
+        }
+    }
+    begun(mut r, kind, start, steps)?
+    if empty {
+        ended(mut r, kind, start)?
+    } else {
+        (mut r.open).push(kind)
+        (mut r.began).push(start)
+    }
+}
+
+fn one_attribute(mut r: Reading, b: List[byte], kind: int) -> () ! {stop} {
+    let from = name_here(mut r, b)?
+    var name: int = -1
+    for i in 0..ATTRIBUTES {
+        if same(b, from, r.at, attribute_name(i)) {
+            name = i
+        }
+    }
+    if name >= 0 && r.has[name] {
+        wrong(mut r, NOT_FORMED, from, attribute_name(name))?
+    }
+    if name < 0 || !has_bit(needed(kind) | optional(kind), name) {
+        wrong_here(mut r, b, ATTRIBUTE, from, from, r.at)?
+    }
+    let _ = spaces(mut r, b)?
+    need(mut r, b, 61, "=")?
+    let _ = spaces(mut r, b)?
+    let quote = byte_here(mut r, b)?
+    if quote != 34 && quote != 39 {
+        wrong(mut r, NOT_FORMED, r.at, "quote")?
+    }
+    r.at += 1
+    let first = r.at
+    var c = byte_here(mut r, b)?
+    while c != quote {
+        if c == 0 || c == 60 {
+            wrong(mut r, NOT_FORMED, r.at, if c == 0 then "quote" else "<")?
+        }
+        if c == 38 {
+            wrong(mut r, NOT_ALLOWED, r.at, "entity")?
+        }
+        r.at += 1
+        c = byte_here(mut r, b)?
+    }
+    r.has[name] = true
+    one_value(mut r, b, name, first, r.at)?
+    r.at += 1
+}
+
+fn one_value(mut r: Reading, b: List[byte], name: int, at: int, end: int) -> () ! {stop} {
+    if name >= X {
+        r.values[name] = measure(mut r, b, name, at, end)?
+        return
+    }
+    match name {
+        0 => {
+            if !same(b, at, end, "http://www.w3.org/2000/svg") {
+                wrong(mut r, ATTRIBUTE, at, attribute_name(name))?
+            }
+        },
+        1 => read_box(mut r, b, at, end)?,
+        2 => {
+            if !is_id(b, at, end) || gradient_named(r, b, at, end) >= 0 {
+                wrong_here(mut r, b, REFERENCE, at, at, end)?
+            }
+            r.values[ID] = at
+            r.more[ID] = end
+        },
+        3 => {
+            if !same(b, at, end, "userSpaceOnUse") {
+                wrong(mut r, ATTRIBUTE, at, attribute_name(name))?
+            }
+        },
+        5 => read_steps(mut r, b, at, end)?,
+        7 => {
+            r.values[FILL_RULE] = if same(b, at, end, "evenodd") then 1 else 0
+            if r.values[FILL_RULE] == 0 && !same(b, at, end, "nonzero") {
+                wrong(mut r, ATTRIBUTE, at, attribute_name(name))?
+            }
+        },
+        9 => only_round(mut r, b, name, at, end)?,
+        10 => only_round(mut r, b, name, at, end)?,
+        _ => read_colour(mut r, b, name, at, end)?,
+    }
+}
+
+fn only_round(mut r: Reading, b: List[byte], name: int, at: int, end: int) -> () ! {stop} {
+    if !same(b, at, end, "round") {
+        wrong(mut r, STROKE, at, attribute_name(name))?
+    }
+}
+
+// "0 0 N N"
+fn read_box(mut r: Reading, b: List[byte], at: int, end: int) -> () ! {stop} {
+    var middle = at + 4
+    while middle < end && is_digit(b[middle] as int) {
+        middle += 1
+    }
+    var last = middle + 1
+    while last < end && is_digit(b[last] as int) {
+        last += 1
+    }
+    let formed = starts(b, at, "0 0 ") && middle > at + 4 && middle < end && b[middle] as int == 32
+    if !formed || last < end || last == middle + 1 {
+        wrong(mut r, NUMBER, at, "viewBox")?
+    }
+    var alike = middle - at - 4 == last - middle - 1 &&
+        middle - at - 4 <= 4 &&
+        b[at + 4] as int != 48
+    var n: int = 0
+    if alike {
+        for i in at + 4..middle {
+            n = n * 10 + b[i] as int - 48
+            if b[i] != b[i - at - 4 + middle + 1] {
+                alike = false
+            }
+        }
+    }
+    if !alike || n > 4096 {
+        wrong(mut r, RANGE, at, "viewBox")?
+    }
+    r.icon.box = n
+}
+
+fn is_id(b: List[byte], at: int, end: int) -> bool {
+    if at >= end || !is_letter(b[at] as int) then return false
+    for i in at..end {
+        let c = b[i] as int
+        if !is_letter(c) && !is_digit(c) && c != 45 && c != 95 then return false
+    }
+    true
+}
+
+// The number of the gradient with this id, or -1.
+fn gradient_named(r: Reading, b: List[byte], at: int, end: int) -> int {
+    for i in 0..r.icon.gradients.len {
+        let from = r.icon.gradients[i].id
+        if r.icon.gradients[i].id_end - from == end - at {
+            var alike = true
+            for k in 0..end - at {
+                if b[from + k] != b[at + k] {
+                    alike = false
+                    break
+                }
+            }
+            if alike then return i
+        }
+    }
+    -1
+}
+
+// The number that starts at i, in millionths, and in r.at where it ends. None
+// there is -1 in r.at.
+fn number_at(mut r: Reading, b: List[byte], from: int, end: int) -> int ! {stop} {
+    var i = from
+    if i < end && (b[i] as int == 43 || b[i] as int == 45) {
+        i += 1
+    }
+    var whole: int = 0
+    let digits = i
+    while i < end && is_digit(b[i] as int) {
+        // More than this is out of every range, however much more it is.
+        whole = smaller(whole * 10 + b[i] as int - 48, 1000000000000)
+        i += 1
+    }
+    var part: int = 0
+    var places: int = 0
+    if i + 1 < end && b[i] as int == 46 && is_digit(b[i + 1] as int) {
+        i += 1
+        while i < end && is_digit(b[i] as int) {
+            if places < 6 {
+                part = part * 10 + b[i] as int - 48
+            }
+            places += 1
+            i += 1
+        }
+    } else if i == digits {
+        r.at = -1
+        return 0
+    }
+    let c = if i < end then b[i] as int else 0
+    let dot = c == 46 && !(i + 1 < end && is_digit(b[i + 1] as int))
+    var power = i + 1
+    if power < end && (b[power] as int == 43 || b[power] as int == 45) {
+        power += 1
+    }
+    if places > 6 || dot || (c == 69 || c == 101) && power < end && is_digit(b[power] as int) {
+        wrong_here(mut r, b, NUMBER, from, from, i)?
+    }
+    for _ in smaller(places, 6)..6 {
+        part *= 10
+    }
+    r.at = i
+    let v = whole * ONE + part
+    if b[from] as int == 45 then -v else v
+}
+
+fn measure(mut r: Reading, b: List[byte], name: int, at: int, end: int) -> int ! {stop} {
+    let v = number_at(mut r, b, at, end)?
+    let stopped = r.at
+    r.at = end
+    if stopped < 0 {
+        wrong(mut r, NUMBER, at, attribute_name(name))?
+    }
+    if stopped < end {
+        let c = b[stopped] as int
+        wrong(mut r, if is_letter(c) || c == 37 then UNIT else NUMBER, at, attribute_name(name))?
+    }
+    let most = if name >= OFFSET then ONE else 32 * r.icon.box * ONE
+    let least: int = if name < WIDTH then -most else if name < RX then 1 else 0
+    if v < least || v > most {
+        wrong(mut r, RANGE, at, attribute_name(name))?
+    }
+    v
+}
+
+// The colour of three or six hexadecimal digits after a #, or -1.
+fn hex_colour(b: List[byte], at: int, end: int) -> int {
+    if at >= end || b[at] as int != 35 || end - at != 4 && end - at != 7 then return -1
+    var out: int = 0
+    for i in at + 1..end {
+        let c = b[i] as int
+        let low = c | 32
+        let d = if is_digit(c) then c - 48 else if low >= 97 && low <= 102 then low - 87 else -1
+        if d < 0 then return -1
+        out = if end - at == 4 then out * 256 + d * 17 else out * 16 + d
+    }
+    out
+}
+
+fn read_colour(mut r: Reading, b: List[byte], name: int, at: int, end: int) -> () ! {stop} {
+    let plain = hex_colour(b, at, end)
+    if plain >= 0 {
+        r.values[name] = 3
+        r.more[name] = plain
+        return
+    }
+    if name != STOP_COLOR && same(b, at, end, "none") {
+        r.values[name] = 0
+        return
+    }
+    let last = end > at && b[end - 1] as int == 41
+    if last && (starts(b, at, "var(--tone-1,") || starts(b, at, "var(--tone-2,")) {
+        var i = at + 13
+        while b[i] as int == 32 {
+            i += 1
+        }
+        if hex_colour(b, i, end - 1) >= 0 {
+            r.values[name] = b[at + 11] as int - 48
+            return
+        }
+    }
+    if last && name != STOP_COLOR && starts(b, at, "url(#") && is_id(b, at + 5, end - 1) {
+        let found = gradient_named(r, b, at + 5, end - 1)
+        if found < 0 {
+            wrong_here(mut r, b, REFERENCE, at, at + 5, end - 1)?
+        }
+        r.values[name] = 4
+        r.more[name] = found
+        return
+    }
+    wrong_here(mut r, b, COLOUR, at, at, end)?
+}
+
+fn skip(b: List[byte], from: int, end: int) -> int {
+    var i = from
+    while i < end && is_space(b[i] as int) {
+        i += 1
+    }
+    i
+}
+
+fn skip_comma(b: List[byte], from: int, end: int) -> int {
+    let i = skip(b, from, end)
+    if i < end && b[i] as int == 44 then skip(b, i + 1, end) else i
+}
+
+// How many numbers a command takes, by its capital letter; -1 if it is none.
+fn takes(c: int) -> int {
+    match c {
+        77 => 2,
+        76 => 2,
+        72 => 1,
+        86 => 1,
+        67 => 6,
+        83 => 4,
+        81 => 4,
+        84 => 2,
+        90 => 0,
+        _ => -1,
+    }
+}
+
+fn read_steps(mut r: Reading, b: List[byte], from: int, end: int) -> () ! {stop} {
+    let far = 32 * r.icon.box * ONE
+    let began = r.icon.steps.len
+    var x: int = 0
+    var y: int = 0
+    var sx: int = 0
+    var sy: int = 0
+    // The last handle, and the kind of curve it belongs to: 3, 2, or 0 for none.
+    var hx: int = 0
+    var hy: int = 0
+    var curve: int = 0
+    // Whether a contour has begun that has no step yet.
+    var empty = false
+    var v = [0, 0, 0, 0, 0, 0]
+    var i = skip(b, from, end)
+    while i < end {
+        let letter = b[i] as int
+        let small = letter >= 97
+        let kind = if small then letter - 32 else letter
+        let name = i
+        if kind == 65 {
+            wrong_here(mut r, b, ARC, i, name, name + 1)?
+        }
+        let count = if is_letter(letter) then takes(kind) else -1
+        if count < 0 || r.icon.steps.len == began && kind != 77 || kind == 77 && empty {
+            wrong_here(mut r, b, PATH, i, name, name + 1)?
+        }
+        i = skip(b, i + 1, end)
+        if kind == 90 {
+            (mut r.icon.steps).push(4)
+            x = sx
+            y = sy
+            curve = 0
+            empty = false
+            continue
+        }
+        var first = true
+        while true {
+            let begin = i
+            for k in 0..count {
+                if k > 0 {
+                    i = skip_comma(b, i, end)
+                }
+                v[k] = number_at(mut r, b, i, end)?
+                let stopped = r.at
+                r.at = end
+                if stopped < 0 {
+                    wrong_here(mut r, b, PATH, i, name, name + 1)?
+                }
+                if v[k] > far || v[k] < -far {
+                    wrong_here(mut r, b, RANGE, i, name, name + 1)?
+                }
+                i = stopped
+            }
+            // Every command as absolute positions, at most three, the last one
+            // where the path goes on from.
+            var n = count
+            if kind == 86 {
+                v[1] = v[0]
+            }
+            if kind == 72 || kind == 86 {
+                n = 2
+            }
+            if small {
+                for k in 0..n {
+                    v[k] += if k % 2 == 0 then x else y
+                }
+            }
+            if kind == 72 {
+                v[1] = y
+            }
+            if kind == 86 {
+                v[0] = x
+            }
+            if kind == 83 || kind == 84 {
+                let mine: int = if kind == 83 then 3 else 2
+                for k in 0..n {
+                    v[n + 1 - k] = v[n - 1 - k]
+                }
+                v[0] = if curve == mine then 2 * x - hx else x
+                v[1] = if curve == mine then 2 * y - hy else y
+                n += 2
+            }
+            for k in 0..n {
+                if v[k] > far || v[k] < -far {
+                    wrong_here(mut r, b, RANGE, begin, name, name + 1)?
+                }
+            }
+            let moved = kind == 77 && first
+            (mut r.icon.steps).push(if moved then 0 else n / 2)
+            for k in 0..n {
+                (mut r.icon.steps).push(v[k])
+            }
+            x = v[n - 2]
+            y = v[n - 1]
+            curve = if n > 2 then n / 2 else 0
+            if n > 2 {
+                hx = v[n - 4]
+                hy = v[n - 3]
+            }
+            empty = moved
+            if moved {
+                sx = x
+                sy = y
+            }
+            first = false
+            i = skip(b, i, end)
+            let more = skip_comma(b, i, end)
+            if more == i {
+                let c = if i < end then b[i] as int else 0
+                if !is_digit(c) && c != 43 && c != 45 && c != 46 {
+                    break
+                }
+            }
+            i = more
+        }
+    }
+    if empty || r.icon.steps.len == began {
+        wrong(mut r, PATH, end, "end")?
+    }
+}
+
+fn paint(r: Reading, name: int, opacity: int) -> Paint {
+    Paint {
+        kind: if r.has[name] then r.values[name] else 0,
+        value: r.more[name],
+        opacity: if r.has[opacity] then r.values[opacity] else ONE,
+    }
+}
+
+// What a tag means, once all of it is read.
+fn begun(mut r: Reading, kind: int, start: int, steps: int) -> () ! {stop} {
+    if kind == LINEAR || kind == RADIAL {
+        let line = kind == LINEAR
+        let stops = r.icon.stops.len / 4
+        (mut r.icon.gradients).push(Gradient {
+            around: !line,
+            a: r.values[if line then X1 else CX],
+            b: r.values[if line then Y1 else CY],
+            c: r.values[if line then X2 else R],
+            d: r.values[Y2],
+            first: stops,
+            end: stops,
+            id: r.values[ID],
+            id_end: r.more[ID],
+        })
+    }
+    if kind == STOP {
+        let g = r.icon.gradients.len - 1
+        let n = r.icon.stops.len / 4
+        if n > r.icon.gradients[g].first && r.values[OFFSET] < r.icon.stops[n * 4 - 4] {
+            wrong(mut r, RANGE, start, "offset")?
+        }
+        (mut r.icon.stops).push(r.values[OFFSET])
+        (mut r.icon.stops).push(r.values[STOP_COLOR])
+        (mut r.icon.stops).push(r.more[STOP_COLOR])
+        (mut r.icon.stops).push(if r.has[STOP_OPACITY] then r.values[STOP_OPACITY] else ONE)
+        r.icon.gradients[g].end = n + 1
+    }
+    if kind < OUTLINE then return
+    let fill = paint(r, FILL, FILL_OPACITY)
+    let stroke = paint(r, STROKED, STROKE_OPACITY)
+    for name in [STROKE_WIDTH, LINECAP, LINEJOIN, STROKE_OPACITY] {
+        if stroke.kind == 0 && r.has[name] {
+            wrong(mut r, STROKE, start, attribute_name(name))?
+        }
+        if stroke.kind != 0 && !r.has[name] && name != STROKE_OPACITY {
+            wrong(mut r, MISSING, start, attribute_name(name))?
+        }
+    }
+    if stroke.kind == 0 && fill.kind == 0 {
+        wrong(mut r, MISSING, start, "paint")?
+    }
+    if kind == RECT {
+        rect_steps(mut r.icon, r.values, if r.has[RX] then r.values[RX] else 0)
+    }
+    if kind == CIRCLE {
+        let c = r.values[R]
+        round_steps(mut r.icon, [r.values[CX], r.values[CY], c, c, 0, 0])
+    }
+    let wide = if stroke.kind == 0 then 0 else r.values[STROKE_WIDTH]
+    (mut r.icon.shapes).push(Shape {
+        first: steps,
+        end: r.icon.steps.len,
+        fill: fill,
+        even_odd: r.has[FILL_RULE] && r.values[FILL_RULE] == 1,
+        stroke: stroke,
+        wide: wide,
+    })
+}
+
+fn ended(mut r: Reading, kind: int, start: int) -> () ! {stop} {
+    if kind == LINEAR || kind == RADIAL {
+        let g = r.icon.gradients.len - 1
+        if r.icon.gradients[g].end - r.icon.gradients[g].first < 2 {
+            wrong(mut r, MISSING, start, "stop")?
+        }
+    }
+    if kind == SVG && r.icon.shapes.len == 0 {
+        wrong(mut r, MISSING, start, "shape")?
+    }
+}
+
+fn add_steps(mut k: Icon, steps: List[int]) {
+    for v in steps {
+        (mut k.steps).push(v)
+    }
+}
+
+// How long the handles of a quarter circle of radius r are: 0.5522847498 r to
+// the nearest. The product is made in two parts, since it may need 70 bits.
+fn curb(r: int) -> int {
+    let high = 5522847498 * (r / 100000)
+    let low = 5522847498 * (r % 100000)
+    high / 100000 + nearest(high % 100000 * 100000 + low, 10000000000)
+}
+
+// A round outline: around x, y with the radii rx, ry, and with sides of w and h
+// between its corners; it begins where the top side does, or for a circle at
+// its right end.
+fn round_steps(mut k: Icon, at: List[int]) {
+    let x = at[0]
+    let y = at[1]
+    let rx = at[2]
+    let ry = at[3]
+    let kx = curb(rx)
+    let ky = curb(ry)
+    add_steps(mut k, [0, x + rx, y, 3, x + rx, y + ky, x + kx, y + ry, x, y + ry])
+    add_steps(mut k, [3, x - kx, y + ry, x - rx, y + ky, x - rx, y])
+    add_steps(mut k, [3, x - rx, y - ky, x - kx, y - ry, x, y - ry])
+    add_steps(mut k, [3, x + kx, y - ry, x + rx, y - ky, x + rx, y, 4])
+}
+
+fn rect_steps(mut k: Icon, v: List[int], round: int) {
+    let x = v[X]
+    let y = v[Y]
+    let ex = x + v[WIDTH]
+    let ey = y + v[HEIGHT]
+    let rx = smaller(round, v[WIDTH] / 2)
+    let ry = smaller(round, v[HEIGHT] / 2)
+    if rx == 0 || ry == 0 {
+        add_steps(mut k, [0, x, y, 1, ex, y, 1, ex, ey, 1, x, ey, 4])
+        return
+    }
+    let kx = rx - curb(rx)
+    let ky = ry - curb(ry)
+    add_steps(mut k, [0, x + rx, y, 1, ex - rx, y, 3, ex - kx, y, ex, y + ky, ex, y + ry])
+    add_steps(mut k, [1, ex, ey - ry, 3, ex, ey - ky, ex - kx, ey, ex - rx, ey])
+    add_steps(mut k, [1, x + rx, ey, 3, x + kx, ey, x, ey - ky, x, ey - ry])
+    add_steps(mut k, [1, x, y + ry, 3, x, y + ky, x + kx, y, x + rx, y, 4])
+}
+
+fn reading() -> Reading {
+    var no = List[bool]()
+    var none = List[int]()
+    var more = List[int]()
+    for _ in 0..ATTRIBUTES {
+        (mut no).push(false)
+        (mut none).push(0)
+        (mut more).push(0)
+    }
+    Reading {
+        at: 0,
+        icon: Icon {
+            box: 0,
+            steps: List[int](),
+            shapes: List[Shape](),
+            gradients: List[Gradient](),
+            stops: List[int](),
+        },
+        values: none,
+        more: more,
+        has: no,
+        had_defs: false,
+        open: List[int](),
+        began: List[int](),
+        why: -1,
+        wrong_at: 0,
+        word: "",
+    }
+}
+
+/// Read an icon file, given as its bytes. Nothing else is opened or fetched. A
+/// file with anything in it that pigment would not draw as SVG says is refused
+/// whole; the file may come from anyone.
 pub fn read_icon(bytes: List[byte]) -> Icon ! IconError {
-    if bytes.len == 7 then return not_text
-    blank_icon()
+    var r = reading()
+    read_file(mut r, bytes) else |_| {
+        why_error(r.why)?
+    }
+    r.icon
 }
 
 /// What is wrong with an icon file, and where, for logs and for tools.
 pub fn icon_fault(bytes: List[byte]) -> IconFault {
-    IconFault { why: "", at: bytes.len, line: 0, name: "" }
+    var r = reading()
+    read_file(mut r, bytes) else |_| {
+        var line: int = 1
+        for i in 0..r.wrong_at {
+            if bytes[i] as int == 10 {
+                line += 1
+            }
+        }
+        return IconFault { why: why_name(r.why), at: r.wrong_at, line: line, name: r.word }
+    }
+    IconFault { why: "", at: 0, line: 0, name: "" }
 }
 
 /// Everything an icon says as numbers, for tests that compare two readers.
@@ -136,11 +1243,5 @@ pub(pkg) fn numbers_of(k: Icon) -> List[int] {
 /// An icon that says nothing.
 #[allow(w0315)] // only tests call this
 pub(pkg) fn blank_icon() -> Icon {
-    Icon {
-        box: 0,
-        steps: List[int](),
-        shapes: List[Shape](),
-        gradients: List[Gradient](),
-        stops: List[int](),
-    }
+    reading().icon
 }
