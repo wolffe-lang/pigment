@@ -923,3 +923,52 @@ file = "round.lu"
 within = "pub fn fill_round("
 edits = [["landed_shape(a, s)", "round(meet(landed_shape(a, s).at, a.clip), s.radius)"]]
 red = ["round.fill", "round.cut"]
+
+[[plant]]
+name = "leave out the discs of a stroke"
+file = "path.lu"
+within = "pub fn stroke_path("
+edits = [["add_disc(mut q, p.xs[i], p.ys[i], half_of(thick))", ""]]
+red = ["path.stroke", "path.stroke_extremes"]
+
+[[plant]]
+name = "leave a closed stroke open"
+file = "path.lu"
+within = "pub fn stroke_path("
+edits = [["if p.closed[c] {", "if false {"]]
+red = ["path.stroke"]
+
+[[plant]]
+name = "turn the pieces of a stroke the other way"
+file = "path.lu"
+within = "fn add_piece("
+edits = [["nearest(-dy * h * 256, length)", "nearest(dy * h * 256, length)"], ["nearest(dx * h * 256, length)", "nearest(-dx * h * 256, length)"]]
+red = ["path.stroke"]
+
+[[plant]]
+name = "round half the thickness down"
+file = "path.lu"
+within = "fn half_of("
+edits = [["(thick + 1) / 2", "thick / 2"]]
+red = ["path.stroke"]
+
+[[plant]]
+name = "work out a long line without halving it"
+file = "path.lu"
+within = "fn add_piece("
+edits = [["> 4194304", "> 536870912"]]
+red = ["path.stroke_extremes"]
+
+[[plant]]
+name = "stop at the first root that is near"
+file = "path.lu"
+within = "fn root("
+edits = [["while y < x {", "if y < x {"]]
+red = ["path.stroke"]
+
+[[plant]]
+name = "take a pen of any thickness"
+file = "path.lu"
+within = "pub fn stroke_path("
+edits = [["thick <= THICKEST", "true"]]
+red = ["stroke.thick"]
