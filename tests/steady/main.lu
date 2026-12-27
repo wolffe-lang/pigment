@@ -187,6 +187,59 @@ fn icon_drawing(full: bool) -> !int {
     check.close(row)
 }
 
+// An icon let go gives its pictures back at once. Its outlines stay until the
+// region they lie in ends: once where they were read, and once more where the
+// icons are kept, which is a copy. Nothing else may stay.
+fn icon_dropping(full: bool) -> !int {
+    var row = check.row("steady.icon_dropping")
+    let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M1 1q4 0 5 5z' fill='var(--tone-1, #000)'/></svg>"
+    var b = List[byte]()
+    for c in text.bytes() {
+        (mut b).push(c)
+    }
+    let turns: int = if full then 500 else 3
+    var reading: int = 0
+    region alone {
+        for _ in 0..turns {
+            let i = pigment.read_icon(b)?
+        }
+        reading = region_bytes(alone)
+    }
+    var said: int = 0
+    region one {
+        let i = pigment.read_icon(b)?
+        let before = region_bytes(one)
+        let other = copy i
+        said = region_bytes(one) - before
+    }
+    var out = pigment.bitmap(9, 9, pigment.BGRA)?
+    let a = pigment.area(out)
+    let t = pigment.Tones { one: pigment.rgb(1, 2, 3), two: pigment.rgb(4, 5, 6) }
+    var kept: int = 0
+    var left: int = 0
+    region keep {
+        var k = pigment.icons(1000, 100000)
+        for _ in 0..turns {
+            let icon = pigment.add_icon(mut k, take pigment.read_icon(b)?)
+            pigment.draw_icon(mut out, a, 0, 0, 5, mut k, icon, t, 255)?
+            pigment.drop_icon(mut k, icon)?
+            left += pigment.icons_used(k)
+        }
+        kept = region_bytes(keep)
+        pigment.end_icons(take k)
+    }
+    check.same(mut row, left, 0, 0, turns)
+    check.same(
+        mut row,
+        if !full || kept <= reading + turns * said + 4096 then 1 else 0,
+        1,
+        kept,
+        reading,
+    )
+    pigment.end_bitmap(take out)
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var row = check.row("steady.memory")
@@ -210,7 +263,7 @@ fn main() -> !int {
     pigment.end_font(take t.f)
     pigment.end_shapes(take t.k)
     pigment.end_renderer(take t.r)
-    let bad = check.close(row) + icon_bytes(full)? + icon_drawing(full)?
+    let bad = check.close(row) + icon_bytes(full)? + icon_drawing(full)? + icon_dropping(full)?
     print("DONE steady")
     bad
 }

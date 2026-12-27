@@ -102,3 +102,4 @@ icon.cache_same
 icon.cache_bound
 icon.cache_order
 steady.icon_drawing
+steady.icon_dropping
