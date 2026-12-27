@@ -32,6 +32,7 @@ bitmap.sizes
 bitmap.contents
 bitmap.clone
 bitmap.mask
+bitmap.map_coverage
 draw.fill
 draw.tint
 draw.outline
@@ -73,6 +74,7 @@ round.covered
 round.fill
 round.outline
 round.places
+round.cut
 round.extremes
 compose.shadows
 shadow.exact

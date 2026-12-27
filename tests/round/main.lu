@@ -139,6 +139,64 @@ fn places(all: List[int]) -> int ! {no_memory, bad_size, bad_format} {
     check.close(row)
 }
 
+// Chosen corners: a larger shape cut by a clipped area has one round corner, or
+// two side by side, and is square elsewhere. The colour can be seen through, so
+// a pixel painted twice would show.
+fn cut(full: bool, all: List[int]) -> int ! {no_memory, bad_size, bad_format} {
+    var row = check.row("round.cut")
+    var k = pigment.shapes(MOST)?
+    let x: int = 3
+    let y: int = 2
+    let w: int = 19
+    let h: int = 13
+    for r in if full then [1, 5, MOST] else [5] {
+        // Which sides are cut: 1 left, 2 right, 4 top, 8 bottom.
+        for sides in if full then [1, 2, 4, 8, 5, 6, 9, 10] else [1, 10] {
+            let left = if sides & 1 != 0 then r else 0
+            let right = if sides & 2 != 0 then r else 0
+            let top = if sides & 4 != 0 then r else 0
+            let bottom = if sides & 8 != 0 then r else 0
+            var b = pigment.bitmap(W, H, pigment.BGRA)?
+            let a = pigment.clipped(pigment.area(b), pigment.rect(x, y, w, h))
+            let big = pigment.rect(x - left, y - top, w + left + right, h + top + bottom)
+            // A side that is not cut has to leave room for two corners, as ever.
+            let least = if big.w < big.h then big.w else big.h
+            let q = if r * 2 > least then least / 2 else r
+            pigment.fill_round(
+                mut b,
+                a,
+                mut k,
+                pigment.round(big, r),
+                pigment.rgba(255, 255, 255, 128),
+            )
+            for i in 0..W * H {
+                let u = i % W - x
+                let v = i / W - y
+                // The corner of a square of its own, by the reference.
+                let i_left = u < q && left == 0
+                let i_right = u >= w - q && right == 0
+                let i_top = v < q && top == 0
+                let i_bottom = v >= h - q && bottom == 0
+                let round_here = (i_left || i_right) && (i_top || i_bottom)
+                let m: int = if u < 0 || v < 0 || u >= w || v >= h {
+                    0
+                } else if round_here {
+                    let s = if i_left then u else u - (w - 2 * q)
+                    let t = if i_top then v else v - (h - 2 * q)
+                    reference.covered(all, s, t, 2 * q, 2 * q, q)
+                } else {
+                    255
+                }
+                let want = reference.scaled(0x80808080, m)
+                check.same(mut row, pigment.pixel(b, i % W, i / W), want, r * 100 + sides, i)
+            }
+            pigment.end_bitmap(take b)
+        }
+    }
+    pigment.end_shapes(take k)
+    check.close(row)
+}
+
 // Numbers from the ends of the range, and shapes that are not there.
 fn extremes() -> int ! {no_memory, bad_size, bad_format} {
     var row = check.row("round.extremes")
@@ -193,6 +251,7 @@ fn main() -> !int {
     let three = draws(full, all, true)?
     let four = places(all)?
     let five = extremes()?
+    let six = cut(full, all)?
     print("DONE round")
-    if one + two + three + four + five == 0 then 0 else 1
+    if one + two + three + four + five + six == 0 then 0 else 1
 }

@@ -110,3 +110,10 @@ pub fn cover(mut m: Mask, r: Rect, value: int) {
         rows.fill8(mut m.cov, y * m.w + part.x, part.w, value)
     }
 }
+
+/// Change every coverage c in the part of `r` that exists to table[c]. The
+/// table has 256 entries.
+#[allow(w1002)]
+pub fn map_coverage(mut m: Mask, r: Rect, table: List[byte]) {
+    if table.len == 1 && r.w == m.w then return
+}

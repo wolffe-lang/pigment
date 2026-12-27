@@ -106,11 +106,36 @@ fn covered() -> int ! pigment.BitmapError {
     check.close(r)
 }
 
+// Every coverage there is, through a table with no order in it, in a part that
+// reaches past the mask on two sides; then parts with nothing in them.
+fn mapped() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.map_coverage")
+    var m = pigment.mask(20, 15)?
+    var table = List[byte]()
+    for i in 0..256 {
+        (mut table).push(((i * 91 + 17) % 256) as byte)
+    }
+    for i in 0..300 {
+        pigment.cover(mut m, pigment.rect(i % 20, i / 20, 1, 1), i % 256)
+    }
+    pigment.map_coverage(mut m, pigment.rect(2, 1, 9223372036854775807, 99), table)
+    pigment.map_coverage(mut m, pigment.rect(3, 3, 0, 4), table)
+    pigment.map_coverage(mut m, pigment.rect(20, 3, 4, 4), table)
+    for i in 0..300 {
+        let v = i % 256
+        let want = if i % 20 >= 2 && i >= 20 then (v * 91 + 17) % 256 else v
+        check.same(mut r, pigment.coverage(m, i % 20, i / 20), want, 0, i)
+    }
+    pigment.end_mask(take m)
+    check.close(r)
+}
+
 fn main() -> !int {
     let one = sizes()
     let two = contents()?
     let three = cloned()?
     let four = covered()?
+    let five = mapped()?
     print("DONE bitmap")
-    if one + two + three + four == 0 then 0 else 1
+    if one + two + three + four + five == 0 then 0 else 1
 }

@@ -28,6 +28,13 @@ fn main() -> !int {
             let v = pigment.coverage(m, 4, 0)
             print("{v}")
         },
+        "map_coverage.table" => {
+            var table = List[byte]()
+            for i in 0..255 {
+                (mut table).push(i as byte)
+            }
+            pigment.map_coverage(mut m, r, table)
+        },
         "cover.value" => pigment.cover(mut m, r, 256),
         "cover.value_unseen" => pigment.cover(mut m, pigment.rect(9, 9, 1, 1), -1),
         "color.high" => {
