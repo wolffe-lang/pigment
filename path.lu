@@ -7,6 +7,12 @@ use pigment.rows
 // distances then fits in 63 bits.
 const FARTHEST: int = 536870912
 
+// The thickest stroke, in 1/256 pixel.
+const THICKEST: int = 268435456
+
+// How far from 0, 0 anything drawn may lie, strokes included.
+const REACH: int = 671088640
+
 /// Contours of lines and curves. Positions are whole numbers of 1/256 pixel, x
 /// to the right and y down.
 pub struct Path {
@@ -131,6 +137,10 @@ pub fn bend_to(mut p: Path, x1: int, y1: int, x: int, y: int) {
 pub fn curve_to(mut p: Path, x1: int, y1: int, x2: int, y2: int, x: int, y: int) {
     assert(near_enough(x1, y1) && near_enough(x2, y2) && near_enough(x, y))
     go_on(mut p)
+    add_curve(mut p, x1, y1, x2, y2, x, y)
+}
+
+fn add_curve(mut p: Path, x1: int, y1: int, x2: int, y2: int, x: int, y: int) {
     let x0 = p.xs[p.xs.len - 1]
     let y0 = p.ys[p.ys.len - 1]
     let across = larger(turn(x0, x1, x2), turn(x1, x2, x))
@@ -273,7 +283,7 @@ pub fn fill_path(mut m: Mask, to: Rect, p: Path, even_odd: bool) {
     // Positions are counted from the corner of what is seen.
     let across = plus(seen.x, -to.x)
     let down = plus(seen.y, -to.y)
-    if p.first.len == 0 || across > FARTHEST / 256 || down > FARTHEST / 256 {
+    if p.first.len == 0 || across > REACH / 256 || down > REACH / 256 {
         // Nothing drawn, or nothing that could reach here.
         cover(mut m, seen, 0)
         return
@@ -410,13 +420,89 @@ fn put_row(mut m: Mask, seen: Rect, y: int, mut t: Lengths) {
     t.run[seen.w] = 0
 }
 
-// The thickest stroke, in 1/256 pixel.
-const THICKEST: int = 268435456
-
 /// Draw along a path with a round pen, `thick` wide in 1/256 pixel, into the part
 /// `to` of a mask, as `fill_path` fills one. Ends and corners are round. A
 /// contour that was closed is drawn all the way around; an open one is not.
-#[allow(w1002)]
 pub fn stroke_path(mut m: Mask, to: Rect, p: Path, thick: int) {
-    if p.xs.len > 5 && thick == THICKEST && to.w == m.w then return
+    assert(thick > 0 && thick <= THICKEST)
+    region work {
+        var q = path()
+        for c in 0..p.first.len {
+            let first = p.first[c]
+            let end = if c + 1 < p.first.len then p.first[c + 1] else p.xs.len
+            for i in first..end {
+                // A point given twice needs one disc.
+                if i == first || p.xs[i] != p.xs[i - 1] || p.ys[i] != p.ys[i - 1] {
+                    add_disc(mut q, p.xs[i], p.ys[i], half_of(thick))
+                }
+                if i > first {
+                    add_piece(mut q, p, i - 1, i, half_of(thick))
+                }
+            }
+            if p.closed[c] {
+                add_piece(mut q, p, end - 1, first, half_of(thick))
+            }
+        }
+        fill_path(mut m, to, q, false)
+    }
+}
+
+fn half_of(thick: int) -> int {
+    (thick + 1) / 2
+}
+
+// Begin a contour, for positions that a stroke may push past FARTHEST.
+fn start_at(mut p: Path, x: int, y: int) {
+    p.x = x
+    p.y = y
+    p.placed = true
+    p.going = false
+    go_on(mut p)
+}
+
+fn add_disc(mut q: Path, x: int, y: int, h: int) {
+    let k = nearest(5522847498 * h, 10000000000)
+    start_at(mut q, x + h, y)
+    add_curve(mut q, x + h, y + k, x + k, y + h, x, y + h)
+    add_curve(mut q, x - k, y + h, x - h, y + k, x - h, y)
+    add_curve(mut q, x - h, y - k, x - k, y - h, x, y - h)
+    add_curve(mut q, x + k, y - h, x + h, y - k, x + h, y)
+}
+
+// The four corners around the line from point i to point j.
+fn add_piece(mut q: Path, p: Path, i: int, j: int, h: int) {
+    let ax = p.xs[i]
+    let ay = p.ys[i]
+    let bx = p.xs[j]
+    let by = p.ys[j]
+    var dx = bx - ax
+    var dy = by - ay
+    if dx == 0 && dy == 0 then return
+    while larger(larger(dx, -dx), larger(dy, -dy)) > 4194304 {
+        dx = dx >> 1
+        dy = dy >> 1
+    }
+    let length = root(65536 * (dx * dx + dy * dy))
+    let nx = nearest(-dy * h * 256, length)
+    let ny = nearest(dx * h * 256, length)
+    start_at(mut q, ax - nx, ay - ny)
+    add_point(mut q, bx - nx, by - ny)
+    add_point(mut q, bx + nx, by + ny)
+    add_point(mut q, ax + nx, ay + ny)
+}
+
+// The largest whole number whose square is at most n, for n from 0 to 2^62.
+fn root(n: int) -> int {
+    if n < 2 then return n
+    var x: int = 1
+    while x * x < n {
+        x *= 2
+    }
+    // From above, each step comes closer until it no longer falls.
+    var y = (x + n / x) / 2
+    while y < x {
+        x = y
+        y = (x + n / x) / 2
+    }
+    x
 }
