@@ -20,7 +20,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverage import covered, shaded  # noqa: E402
-from paths import coverage  # noqa: E402
+from paths import coverage, covered_by, stroked  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "tests" / "scenes"
@@ -496,6 +496,33 @@ def paths():
     return b
 
 
+def strokes():
+    """Lines drawn with a round pen: thin, thick, open, closed, a dot, sharp turns, curves, and cut."""
+    b = Picture(64, 48, BGRX)
+    a = Area(b)
+    a.fill((0, 0, 64, 48), rgba(30, 30, 46))
+    m = {}
+
+    def draw(to, steps, thick, c):
+        x, y, w, h = to
+        m.update({(x + i, y + j): v for (i, j), v in covered_by(stroked(steps, thick), w, h).items()})
+        a.stamp(x, y, m, to, c)
+
+    folder = [("M", 448, 3008), ("L", 448, 1088), ("C", 448, 876, 620, 704, 832, 704), ("L", 1626, 704), ("L", 2202, 1126),
+              ("L", 3264, 1126), ("C", 3476, 1126, 3648, 1298, 3648, 1510), ("L", 3648, 3008), ("Z",)]
+    blue = rgba(82, 148, 226)
+    draw((2, 1, 16, 14), folder, 384, blue)
+    draw((20, 1, 16, 14), folder[:-1], 90, blue)
+    draw((38, 1, 16, 14), folder, 1000, rgba(82, 148, 226, 150))
+    draw((2, 17, 14, 14), [("M", 500, 3000), ("L", 1700, 500), ("L", 1900, 3000), ("L", 2100, 500)], 200, rgba(250, 179, 135))
+    draw((18, 17, 14, 14), [("M", 1800, 1800), ("Z",), ("M", 600, 700), ("L", 600, 700)], 900, rgba(166, 227, 161))
+    draw((34, 17, 14, 14), [("M", 300, 2900), ("Q", 1700, -1500, 3300, 2900)], 257, rgba(243, 139, 168))
+    draw((50, 17, 12, 14), [("M", -500, 300), ("L", 3500, 3300)], 1537, rgba(203, 166, 247))
+    draw((2, 33, 60, 13), [("M", 200, 200), ("L", 15000, 300), ("L", 15000, 3000), ("L", 200, 2900), ("Z",)], 3, rgba(205, 214, 244))
+    draw((6, 36, 52, 8), [("M", 2000, 1000), ("L", 11000, 1000)], 1280, rgba(205, 214, 244, 90))
+    return b
+
+
 SCENES = {
     "fills": fills,
     "tints": lambda: tints(BGRA),
@@ -516,6 +543,7 @@ SCENES = {
     "desktop_shadow_moved": lambda: desktop_shadow(9, 7),
     "panel": panel,
     "paths": paths,
+    "strokes": strokes,
     "rounds": lambda: rounds(BGRA),
     "rounds_opaque": lambda: rounds(BGRX),
     "layers": lambda: layers(BGRA),

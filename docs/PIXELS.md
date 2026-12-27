@@ -55,6 +55,16 @@ fraction, a half going up: floor((2n + d) / 2d).
    sum is not 0, or with the even-odd rule while it is odd. Crossings at the same x leave nothing between them.
 5. *Coverage.* T is the length inside a pixel, added up over its 32 sample lines: 0 to 8192. M = floor((510 T + 8192) / 16384).
 
+**Strokes.** A line `thick` wide along a path reaches h = near(thick / 2) to each side. It is the filling, inside where the
+sum is not 0, of these contours together:
+
+1. Around every point that step 1 above gives, a disc: from (x + h, y) by four curves to (x, y + h), (x - h, y), (x, y - h)
+   and back. Their handles point along the axes and are near(5522847498 h / 10^10) long.
+2. Along every line from a to b that has a length, the four corners a - n, b - n, b + n, a + n. With (dx, dy) = b - a,
+   n = (near(-256 dy h / L), near(256 dx h / L)) and L = floor(sqrt(65536 (dx^2 + dy^2))). For n alone, dx and dy are first
+   halved together, each to the whole number below, until both lie from -2^22 to 2^22. Only a contour that was closed
+   has a line from its last point to its first.
+
 **Round corners.** Each pixel has 256 by 256 sample points, at odd multiples of 1/512 pixel. In a corner of radius r a
 sample is inside if its distance from the arc's centre is at most r. With n samples inside, the coverage is
 
