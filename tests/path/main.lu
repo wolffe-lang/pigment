@@ -193,8 +193,9 @@ fn steps_kept() -> int ! pigment.BitmapError {
     pigment.line_to(mut p, 1200, 1200)
     pigment.line_to(mut p, 300, 1200)
     var m = pigment.mask(W, H)?
-    pigment.fill_path(mut m, pigment.rect(0, 0, W, H), p, false)
-    let want = reference.path_covers(reference.path_lines(square), W, H, false)
+    // By this rule a contour left behind makes a hole.
+    pigment.fill_path(mut m, pigment.rect(0, 0, W, H), p, true)
+    let want = reference.path_covers(reference.path_lines(square), W, H, true)
     for i in 0..W * H {
         check.same(mut row, pigment.coverage(m, i % W, i / W), want[i], 9, i)
     }
