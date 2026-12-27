@@ -5,8 +5,8 @@
 //! makes a loop slower. It uses about 90 MB of memory.
 //!
 //! Then come whole frames of four windows, with and without round corners and
-//! shadows, making one corner and one shadow, and three screens of characters;
-//! in microseconds, once each.
+//! shadows, making one corner and one shadow, three screens of characters,
+//! and a hundred paths at a time; in microseconds, once each.
 //!
 //! The last lines time whole calls on pixels in a file, as two programs that
 //! share one would make them. For that it makes one file of 15 MB where it is
@@ -159,7 +159,7 @@ fn time_call(
     spent / calls
 }
 
-const FRAMES: int = 9
+const FRAMES: int = 13
 
 fn frame_name(kind: int) -> str {
     match kind {
@@ -171,7 +171,11 @@ fn frame_name(kind: int) -> str {
         5 => "make_shadow",
         6 => "cells",
         7 => "letters",
-        _ => "bold_cells",
+        8 => "bold_cells",
+        9 => "path_make",
+        10 => "path_letter",
+        11 => "path_64",
+        _ => "path_512",
     }
 }
 
@@ -232,6 +236,46 @@ fn letters(mut out: pigment.Bitmap, f: pigment.Font, kind: int, turn: int) {
     }
 }
 
+// A letter of two contours, about 30 lines when it is small, in a box `size`
+// pixels wide and high: made only, or also filled.
+fn letter(size: int) -> pigment.Path {
+    let u = size * 16
+    var p = pigment.path()
+    for hole in 0..2 {
+        // The outer ring turns one way and the hole the other.
+        let r = if hole == 0 then 7 * u else 4 * u
+        let k = if hole == 0 then r else -r
+        let c = 8 * u
+        pigment.move_to(mut p, c + r, c)
+        pigment.bend_to(mut p, c + r, c + k, c, c + k)
+        pigment.bend_to(mut p, c - r, c + k, c - r, c)
+        pigment.bend_to(mut p, c - r, c - k, c, c - k)
+        pigment.bend_to(mut p, c + r, c - k, c + r, c)
+        pigment.close_path(mut p)
+    }
+    p
+}
+
+// A hundred times one path: made; made and filled at 13 pixels; filled at 64
+// and at 512 pixels.
+fn paths(mut m: pigment.Mask, kind: int) -> () ! {no_memory} {
+    let size: int = if kind < 11 then 13 else if kind == 11 then 64 else 512
+    let to = pigment.rect(0, 0, size, size)
+    let ready = letter(size)
+    for _ in 0..100 {
+        region one {
+            if kind == 9 {
+                let p = letter(size)
+            } else if kind == 10 {
+                let p = letter(size)
+                pigment.fill_path(mut m, to, p, false)
+            } else {
+                pigment.fill_path(mut m, to, ready, false)
+            }
+        }
+    }
+}
+
 // Whole frames, without the screen. The desk is all made again; the drag moves
 // one window by 20 pixels, there and back.
 fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} {
@@ -245,6 +289,7 @@ fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
     let dark = pigment.shadow(mut r, 18, 8, pigment.rgba(0, 0, 0, 90))?
     let black = pigment.rgb(0, 0, 0)
     let f = pigment.console_font()?
+    var cover = pigment.mask(512, 512)?
     for kind in 0..FRAMES {
         var best: int = 0
         for _ in 0..3 {
@@ -264,6 +309,8 @@ fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
                             ]
                         }
                         pigment.compose(mut r, mut out, black, layers, damage, 1)?
+                    } else if kind >= 9 {
+                        paths(mut cover, kind)?
                     } else if kind >= 6 {
                         letters(mut out, f, kind, turns)
                     } else {
@@ -293,10 +340,12 @@ fn frames(least: int) -> int ! {no_memory, bad_size, bad_format, unknown_image} 
                 best = spent / turns
             }
         }
+        // Paths are so short that they are timed a hundred at once.
         print("{frame_name(kind)} {best / 1000}")
     }
     let seen = pigment.pixel(out, 1500, 900)
     pigment.end_bitmap(take out)
+    pigment.end_mask(take cover)
     pigment.end_font(take f)
     pigment.end_renderer(take r)
     seen
