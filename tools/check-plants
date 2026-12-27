@@ -72,6 +72,8 @@ def failed(name, out):
 
 
 def main():
+    # A run that is stopped must have said how far it came.
+    sys.stdout.reconfigure(line_buffering=True)
     p = argparse.ArgumentParser()
     p.add_argument("--only", action="append")
     only = p.parse_args().only
