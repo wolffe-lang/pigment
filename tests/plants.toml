@@ -1060,3 +1060,76 @@ within = "fn read_file("
 gate = "icons"
 edits = [["if between(mut r, b)? != 0 {", "if false {"]]
 red = ["icons.refused"]
+
+[[plant]]
+name = "take the tones for each other"
+file = "icons.lu"
+within = "fn channel_of("
+edits = [["kind == 1", "kind == 2"], ["else if kind == 2", "else if kind == 1"]]
+red = ["icon.tones"]
+
+[[plant]]
+name = "forget the size a picture was made for"
+file = "icons.lu"
+within = "fn picture_of("
+edits = [[" && k.kept[i].size == size", ""]]
+red = ["icon.cache_same"]
+
+[[plant]]
+name = "forget the second tone"
+file = "icons.lu"
+within = "fn picture_of("
+edits = [[" && k.kept[i].two == t.two.word", ""]]
+red = ["icon.cache_same"]
+
+[[plant]]
+name = "make room only once it is needed"
+file = "icons.lu"
+within = "pub fn draw_icon("
+edits = [["make_room(mut k, bytes)", "make_room(mut k, 0)"]]
+red = ["icon.cache_bound"]
+
+[[plant]]
+name = "let the picture go that was used last"
+file = "icons.lu"
+within = "fn make_room("
+edits = [["k.kept[i].turn < k.kept[oldest].turn", "k.kept[i].turn > k.kept[oldest].turn"]]
+red = ["icon.cache_order"]
+
+[[plant]]
+name = "count no work for the lines that close"
+file = "icons.lu"
+within = "fn work_since("
+edits = [["out += 8 + crossed(p.ys[end - 1], p.ys[i], size)", ""]]
+red = ["icon.work"]
+
+[[plant]]
+name = "draw at full strength"
+file = "icons.lu"
+within = "pub fn draw_icon("
+edits = [["over(mut dst, a, x, y, b, all, alpha)", "over(mut dst, a, x, y, b, all, 255)"], ["k.kept[found].b, all, alpha", "k.kept[found].b, all, 255"]]
+red = ["icon.placed"]
+
+[[plant]]
+name = "take the earlier of two stops at one place"
+file = "icons.lu"
+within = "fn shade_at("
+gate = "icons"
+edits = [["ONE) <= v {", "ONE) < v {"]]
+red = ["icons.pictures"]
+
+[[plant]]
+name = "leave out how clear a stop is"
+file = "icons.lu"
+within = "fn shade_at("
+gate = "icons"
+edits = [["times(clear, strength)", "strength"]]
+red = ["icons.pictures"]
+
+[[plant]]
+name = "round a place down"
+file = "icons.lu"
+within = "fn placed("
+gate = "icons"
+edits = [["nearest(v * 256 * size, k.box * ONE)", "floored(v * 256 * size, k.box * ONE)"]]
+red = ["icons.pictures"]
