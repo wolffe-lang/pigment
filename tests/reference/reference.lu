@@ -304,3 +304,112 @@ pub fn path_covers(lines: List[int], w: int, h: int, even_odd: bool) -> List[int
     }
     out
 }
+
+// The largest whole number whose square is at most n, a bit at a time.
+fn square_root(n: int) -> int {
+    var out: int = 0
+    var bit: int = 2147483648
+    while bit > 0 {
+        if (out + bit) * (out + bit) <= n {
+            out += bit
+        }
+        bit = bit / 2
+    }
+    out
+}
+
+/// The path, as path_lines reads it, that a stroke along straight lines fills.
+pub fn stroke_steps(steps: List[int], thick: int) -> List[int] {
+    let h = near(thick, 2)
+    let k = near(5522847498 * h, 10000000000)
+    var out = List[int]()
+    var i: int = 0
+    var x: int = 0
+    var y: int = 0
+    var sx: int = 0
+    var sy: int = 0
+    while i < steps.len {
+        let kind = steps[i]
+        let nx = if kind == 4 then sx else steps[i + 1]
+        let ny = if kind == 4 then sy else steps[i + 2]
+        if kind != 0 {
+            for at in 0..2 {
+                // A disc at both ends; one drawn twice changes nothing.
+                let u = if at == 0 then x else nx
+                let v = if at == 0 then y else ny
+                for step in [
+                    0,
+                    u + h,
+                    v,
+                    3,
+                    u + h,
+                    v + k,
+                    u + k,
+                    v + h,
+                    u,
+                    v + h,
+                    3,
+                    u - k,
+                    v + h,
+                    u - h,
+                    v + k,
+                    u - h,
+                    v,
+                    3,
+                    u - h,
+                    v - k,
+                    u - k,
+                    v - h,
+                    u,
+                    v - h,
+                    3,
+                    u + k,
+                    v - h,
+                    u + h,
+                    v - k,
+                    u + h,
+                    v,
+                    4,
+                ] {
+                    (mut out).push(step)
+                }
+            }
+            var dx = nx - x
+            var dy = ny - y
+            if dx != 0 || dy != 0 {
+                while size(dx) > 4194304 || size(dy) > 4194304 {
+                    dx = if dx < 0 then (dx - 1) / 2 else dx / 2
+                    dy = if dy < 0 then (dy - 1) / 2 else dy / 2
+                }
+                let far = square_root(65536 * (dx * dx + dy * dy))
+                let a = near(-256 * dy * h, far)
+                let b = near(256 * dx * h, far)
+                for step in [
+                    0,
+                    x - a,
+                    y - b,
+                    1,
+                    nx - a,
+                    ny - b,
+                    1,
+                    nx + a,
+                    ny + b,
+                    1,
+                    x + a,
+                    y + b,
+                    4,
+                ] {
+                    (mut out).push(step)
+                }
+            }
+        }
+        x = nx
+        y = ny
+        if kind == 0 {
+            sx = nx
+            sy = ny
+        }
+        i += if kind == 4 then 1 else 3
+    }
+    out
+}

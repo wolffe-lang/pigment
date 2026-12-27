@@ -251,6 +251,106 @@ fn extremes(full: bool) -> int ! pigment.BitmapError {
     check.close(row)
 }
 
+// A stroke in a part of a mask that already holds something.
+fn stroke(
+    mut row: check.Row,
+    steps: List[int],
+    to: pigment.Rect,
+    thick: int,
+    case: int,
+) -> int ! pigment.BitmapError {
+    var m = pigment.mask(W, H)?
+    pigment.cover(mut m, pigment.rect(0, 0, W, H), 77)
+    let p = build(steps)
+    pigment.stroke_path(mut m, to, p, thick)
+    let lines = reference.path_lines(reference.stroke_steps(steps, thick))
+    let want = reference.path_covers(lines, to.w, to.h, false)
+    var between: int = 0
+    for y in 0..H {
+        for x in 0..W {
+            let v = if pigment.contains(to, x, y) {
+                want[(y - to.y) * to.w + x - to.x]
+            } else {
+                77
+            }
+            check.same(mut row, pigment.coverage(m, x, y), v, case, y * 100 + x)
+            if v > 0 && v < 255 && v != 77 {
+                between += 1
+            }
+        }
+    }
+    pigment.end_mask(take m)
+    between
+}
+
+// Generated lines, open and closed, some going nowhere, 1/256 to 60 pixels thick.
+fn strokes(full: bool) -> int ! pigment.BitmapError {
+    var row = check.row("path.stroke")
+    var seed: int = 717
+    var between: int = 0
+    let rounds: int = if full then 400 else 6
+    // How far past the part a line may go.
+    let past: int = if full then 512 else 64
+    for case in 0..rounds {
+        let w = 1 + check.below(mut seed, if full then 10 else 4)
+        let h = 1 + check.below(mut seed, if full then 8 else 2)
+        let to = pigment.rect(check.below(mut seed, 8) - 2, check.below(mut seed, 7) - 2, w, h)
+        let most = [40, 600, 2000, 15360][case % 4]
+        var steps = List[int]()
+        for _ in 0..1 + check.below(mut seed, 2) {
+            var x = check.below(mut seed, w * 256 + 2 * past) - past
+            var y = check.below(mut seed, h * 256 + 2 * past) - past
+            for k in 0..2 + check.below(mut seed, if full then 3 else 1) {
+                for v in [if k == 0 then 0 else 1, x, y] {
+                    (mut steps).push(v)
+                }
+                match check.below(mut seed, 4) {
+                    0 => { x += check.below(mut seed, 5) - 2 },
+                    1 => {},
+                    _ => {
+                        x = check.below(mut seed, w * 256 + 2 * past) - past
+                        y = check.below(mut seed, h * 256 + 2 * past) - past
+                    },
+                }
+            }
+            if check.below(mut seed, 2) == 0 {
+                (mut steps).push(4)
+            }
+        }
+        between += stroke(mut row, steps, to, 1 + check.below(mut seed, most), case)?
+    }
+    check.same(mut row, if between > (if full then rounds else 0) then 1 else 0, 1, between, rounds)
+    check.close(row)
+}
+
+// Both ends of the range, for positions and for the pen, and a dot.
+fn stroke_extremes(full: bool) -> int ! pigment.BitmapError {
+    var row = check.row("path.stroke_extremes")
+    let far: int = 536870912
+    let thick: int = 268435456
+    let to = if full then pigment.rect(2, 1, 9, 8) else pigment.rect(2, 1, 2, 1)
+    var case: int = 0
+    for pen in [1, 700, thick] {
+        if !full && case > 0 && pen == thick {
+            continue
+        }
+        for steps in [
+            [0, -far, -far, 1, far, far],
+            [0, -far, far, 1, far, -far + 1, 4],
+            [0, 300, 200, 4],
+            [0, 300, -far, 1, 300, far],
+            [0, far, 200, 1, -far, 201, 1, -far, 199],
+        ] {
+            let _ = stroke(mut row, steps, to, pen, case)?
+            case += 1
+        }
+    }
+    // The pen's edge crosses pixels though its line is out of reach.
+    let edge = thick / 2 - 700
+    let _ = stroke(mut row, [0, -edge, -far, 1, -edge, far], to, thick, case)?
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     let one = shapes(full, false)?
@@ -259,6 +359,8 @@ fn main() -> !int {
     let four = shared_side(full)?
     let five = steps_kept()?
     let six = extremes(full)?
+    let seven = strokes(full)?
+    let eight = stroke_extremes(full)?
     print("DONE path")
-    if one + two + three + four + five + six == 0 then 0 else 1
+    if one + two + three + four + five + six + seven + eight == 0 then 0 else 1
 }

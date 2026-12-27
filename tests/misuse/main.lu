@@ -87,6 +87,14 @@ fn main() -> !int {
             pigment.clear_path(mut p)
             pigment.line_to(mut p, 5, 5)
         },
+        "stroke.thin" => {
+            let p = pigment.path()
+            pigment.stroke_path(mut m, r, p, 0)
+        },
+        "stroke.thick" => {
+            let p = pigment.path()
+            pigment.stroke_path(mut m, r, p, 268435457)
+        },
         "path.far" => {
             var p = pigment.path()
             pigment.move_to(mut p, 0, 536870913)

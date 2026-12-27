@@ -93,3 +93,4 @@ fn close_path
 fn fill_path
 fn clear_path
 fn map_coverage
+fn stroke_path

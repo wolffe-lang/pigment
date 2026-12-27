@@ -91,3 +91,5 @@ path.by_hand
 path.shared_side
 path.steps
 path.extremes
+path.stroke
+path.stroke_extremes

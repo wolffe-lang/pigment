@@ -511,6 +511,65 @@ fn paths() -> () ! pigment.BitmapError {
     finish("paths", take b, pigment.BGRX)
 }
 
+// Draw along a path in its place in the mask, and stamp that place.
+fn put_line(
+    mut b: pigment.Bitmap,
+    mut m: pigment.Mask,
+    to: pigment.Rect,
+    p: pigment.Path,
+    thick: int,
+    c: pigment.Color,
+) {
+    pigment.stroke_path(mut m, to, p, thick)
+    let a = pigment.area(b)
+    pigment.stamp(mut b, a, to.x, to.y, m, to, c)
+}
+
+fn strokes() -> () ! pigment.BitmapError {
+    var b = pigment.bitmap(64, 48, pigment.BGRX)?
+    let a = pigment.area(b)
+    pigment.fill(mut b, a, pigment.rect(0, 0, 64, 48), pigment.rgb(30, 30, 46))
+    var m = pigment.mask(64, 48)?
+    let blue = pigment.rgb(82, 148, 226)
+    var p = pigment.path()
+    pigment.move_to(mut p, 448, 3008)
+    pigment.line_to(mut p, 448, 1088)
+    pigment.curve_to(mut p, 448, 876, 620, 704, 832, 704)
+    pigment.line_to(mut p, 1626, 704)
+    pigment.line_to(mut p, 2202, 1126)
+    pigment.line_to(mut p, 3264, 1126)
+    pigment.curve_to(mut p, 3476, 1126, 3648, 1298, 3648, 1510)
+    pigment.line_to(mut p, 3648, 3008)
+    put_line(mut b, mut m, pigment.rect(20, 1, 16, 14), p, 90, blue)
+    pigment.close_path(mut p)
+    put_line(mut b, mut m, pigment.rect(2, 1, 16, 14), p, 384, blue)
+    put_line(mut b, mut m, pigment.rect(38, 1, 16, 14), p, 1000, pigment.rgba(82, 148, 226, 150))
+    p = pigment.path()
+    contour(mut p, [500, 3000, 1700, 500, 1900, 3000, 2100, 500])
+    put_line(mut b, mut m, pigment.rect(2, 17, 14, 14), p, 200, pigment.rgb(250, 179, 135))
+    p = pigment.path()
+    pigment.move_to(mut p, 1800, 1800)
+    pigment.close_path(mut p)
+    contour(mut p, [600, 700, 600, 700])
+    put_line(mut b, mut m, pigment.rect(18, 17, 14, 14), p, 900, pigment.rgb(166, 227, 161))
+    p = pigment.path()
+    pigment.move_to(mut p, 300, 2900)
+    pigment.bend_to(mut p, 1700, -1500, 3300, 2900)
+    put_line(mut b, mut m, pigment.rect(34, 17, 14, 14), p, 257, pigment.rgb(243, 139, 168))
+    p = pigment.path()
+    contour(mut p, [-500, 300, 3500, 3300])
+    put_line(mut b, mut m, pigment.rect(50, 17, 12, 14), p, 1537, pigment.rgb(203, 166, 247))
+    p = pigment.path()
+    contour(mut p, [200, 200, 15000, 300, 15000, 3000, 200, 2900])
+    pigment.close_path(mut p)
+    put_line(mut b, mut m, pigment.rect(2, 33, 60, 13), p, 3, pigment.rgb(205, 214, 244))
+    p = pigment.path()
+    contour(mut p, [2000, 1000, 11000, 1000])
+    put_line(mut b, mut m, pigment.rect(6, 36, 52, 8), p, 1280, pigment.rgba(205, 214, 244, 90))
+    pigment.end_mask(take m)
+    finish("strokes", take b, pigment.BGRX)
+}
+
 fn rounds(name: str, format: int) -> () ! pigment.BitmapError {
     var b = pigment.bitmap(56, 40, format)?
     let a = pigment.area(b)
@@ -602,6 +661,7 @@ fn main() -> !int {
         paths()?
         rounds("rounds", pigment.BGRA)?
         rounds("rounds_opaque", pigment.BGRX)?
+        strokes()?
         tints("tints", pigment.BGRA)?
         tints("tints_opaque", pigment.BGRX)?
         words(f)?

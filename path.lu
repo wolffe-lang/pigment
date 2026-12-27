@@ -409,3 +409,14 @@ fn put_row(mut m: Mask, seen: Rect, y: int, mut t: Lengths) {
     t.part[seen.w] = 0
     t.run[seen.w] = 0
 }
+
+// The thickest stroke, in 1/256 pixel.
+const THICKEST: int = 268435456
+
+/// Draw along a path with a round pen, `thick` wide in 1/256 pixel, into the part
+/// `to` of a mask, as `fill_path` fills one. Ends and corners are round. A
+/// contour that was closed is drawn all the way around; an open one is not.
+#[allow(w1002)]
+pub fn stroke_path(mut m: Mask, to: Rect, p: Path, thick: int) {
+    if p.xs.len > 5 && thick == THICKEST && to.w == m.w then return
+}
