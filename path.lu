@@ -1,6 +1,8 @@
 //! Outlines made of lines and curves, filled into a mask. docs/PIXELS.md has the
 //! exact rule, by which another program gets the same bytes.
 
+use pigment.rows
+
 // How far from 0, 0 a position may lie, in 1/256 pixel: every product of two
 // distances then fits in 63 bits.
 const FARTHEST: int = 536870912
@@ -8,40 +10,402 @@ const FARTHEST: int = 536870912
 /// Contours of lines and curves. Positions are whole numbers of 1/256 pixel, x
 /// to the right and y down.
 pub struct Path {
+    // The points of every contour, curves already cut into lines.
     xs: List[int],
+    ys: List[int],
+    // For each contour its first point, and whether it was closed.
+    first: List[int],
+    closed: List[bool],
+    // Where a contour begins that has no line yet, and whether there is such a
+    // place, and whether the last contour is still being drawn.
+    x: int,
+    y: int,
+    placed: bool,
+    going: bool,
 }
 
 /// A path with nothing in it.
 pub fn path() -> Path {
-    Path { xs: List[int]() }
+    Path {
+        xs: List[int](),
+        ys: List[int](),
+        first: List[int](),
+        closed: List[bool](),
+        x: 0,
+        y: 0,
+        placed: false,
+        going: false,
+    }
+}
+
+/// Take everything out of a path. It keeps its room, so that the next shape
+/// drawn into it needs no more memory if it is no longer.
+pub fn clear_path(mut p: Path) {
+    (mut p.xs).clear()
+    (mut p.ys).clear()
+    (mut p.first).clear()
+    (mut p.closed).clear()
+    p.placed = false
+    p.going = false
+}
+
+// Whether a position is one a path can have.
+fn near_enough(x: int, y: int) -> bool {
+    x >= -FARTHEST && x <= FARTHEST && y >= -FARTHEST && y <= FARTHEST
+}
+
+fn add_point(mut p: Path, x: int, y: int) {
+    (mut p.xs).push(x)
+    (mut p.ys).push(y)
+}
+
+// Be in a contour: begin one if the last has ended.
+fn go_on(mut p: Path) {
+    assert(p.placed)
+    if p.going then return
+    (mut p.first).push(p.xs.len)
+    (mut p.closed).push(false)
+    add_point(mut p, p.x, p.y)
+    p.going = true
 }
 
 /// Begin a contour here.
-#[allow(w1002)]
-pub fn move_to(mut p: Path, x: int, y: int) {}
+pub fn move_to(mut p: Path, x: int, y: int) {
+    assert(near_enough(x, y))
+    p.x = x
+    p.y = y
+    p.placed = true
+    p.going = false
+}
 
 /// A straight line on from where the path is.
-#[allow(w1002)]
-pub fn line_to(mut p: Path, x: int, y: int) {}
+pub fn line_to(mut p: Path, x: int, y: int) {
+    assert(near_enough(x, y))
+    go_on(mut p)
+    add_point(mut p, x, y)
+}
+
+// How far a curve turns away from a straight line at one handle.
+fn turn(a: int, b: int, c: int) -> int {
+    let d = a - 2 * b + c
+    if d < 0 then -d else d
+}
+
+// How many lines a curve becomes, d being its largest turn and 3 times that for
+// a cubic: the lines are then at most 1/16 pixel off, unless it is huge.
+fn parts_of(d: int) -> int {
+    var n: int = 1
+    while n < 256 && d > 64 * n * n {
+        n *= 2
+    }
+    n
+}
+
+// n / d to the whole number below, for a d above 0.
+fn floored(n: int, d: int) -> int {
+    let q = n / d
+    if q * d > n then q - 1 else q
+}
+
+// n / d to the nearest whole number, a half going up.
+fn nearest(n: int, d: int) -> int {
+    floored(2 * n + d, 2 * d)
+}
 
 /// A curve with one handle (quadratic), at x1, y1.
-#[allow(w1002)]
-pub fn bend_to(mut p: Path, x1: int, y1: int, x: int, y: int) {}
+pub fn bend_to(mut p: Path, x1: int, y1: int, x: int, y: int) {
+    assert(near_enough(x1, y1) && near_enough(x, y))
+    go_on(mut p)
+    let x0 = p.xs[p.xs.len - 1]
+    let y0 = p.ys[p.ys.len - 1]
+    let n = parts_of(larger(turn(x0, x1, x), turn(y0, y1, y)))
+    for i in 1..=n {
+        let j = n - i
+        let px = j * j * x0 + 2 * j * i * x1 + i * i * x
+        let py = j * j * y0 + 2 * j * i * y1 + i * i * y
+        add_point(mut p, nearest(px, n * n), nearest(py, n * n))
+    }
+}
 
 /// A curve with two handles (cubic), at x1, y1 and x2, y2.
-#[allow(w1002)]
-pub fn curve_to(mut p: Path, x1: int, y1: int, x2: int, y2: int, x: int, y: int) {}
+pub fn curve_to(mut p: Path, x1: int, y1: int, x2: int, y2: int, x: int, y: int) {
+    assert(near_enough(x1, y1) && near_enough(x2, y2) && near_enough(x, y))
+    go_on(mut p)
+    let x0 = p.xs[p.xs.len - 1]
+    let y0 = p.ys[p.ys.len - 1]
+    let across = larger(turn(x0, x1, x2), turn(x1, x2, x))
+    let down = larger(turn(y0, y1, y2), turn(y1, y2, y))
+    let n = parts_of(3 * larger(across, down))
+    for i in 1..=n {
+        let j = n - i
+        let a = j * j * j
+        let b = 3 * j * j * i
+        let c = 3 * j * i * i
+        let d = i * i * i
+        let px = a * x0 + b * x1 + c * x2 + d * x
+        let py = a * y0 + b * y1 + c * y2 + d * y
+        add_point(mut p, nearest(px, n * n * n), nearest(py, n * n * n))
+    }
+}
 
 /// Close the contour with a line to where it began. The path goes on from there.
-#[allow(w1002)]
-pub fn close_path(mut p: Path) {}
+pub fn close_path(mut p: Path) {
+    go_on(mut p)
+    p.closed[p.closed.len - 1] = true
+    p.going = false
+}
+
+// Sample lines in a row of pixels; they are 8 apart and the first is at 4.
+const SAMPLES: int = 32
+
+// The lines of a path that cross a sample line of the picture. For each: where
+// it crosses the next one, exactly, as a whole number and what is left over a
+// divisor; how both change from one sample line to the next; and the last one.
+struct Sides {
+    x: List[int],
+    left: List[int],
+    step: List[int],
+    more: List[int],
+    under: List[int],
+    way: List[int],
+    from: List[int],
+    until: List[int],
+    // The one after it that starts in the same row of pixels, or -1.
+    next: List[int],
+}
+
+// The first sample line at or below y.
+fn sample_at(y: int) -> int {
+    floored(y + 3, 8)
+}
+
+// Add the line from ax, ay to bx, by, if it matters to `lines` sample lines.
+fn add_side(mut s: Sides, mut row: List[int], lines: int, ax: int, ay: int, bx: int, by: int) {
+    if ay == by then return
+    if ay > by {
+        add_down(mut s, mut row, lines, bx, by, ax, ay, -1)
+    } else {
+        add_down(mut s, mut row, lines, ax, ay, bx, by, 1)
+    }
+}
+
+fn add_down(
+    mut s: Sides,
+    mut row: List[int],
+    lines: int,
+    ax: int,
+    ay: int,
+    bx: int,
+    by: int,
+    way: int,
+) {
+    let from = larger(sample_at(ay), 0)
+    let until = smaller(sample_at(by), lines)
+    if from >= until then return
+    let dx = bx - ax
+    let under = 2 * (by - ay)
+    // The nearest whole number is the floor of the double plus one divisor.
+    let start = 2 * dx * (from * 8 + 4 - ay) + (by - ay)
+    let whole = floored(start, under)
+    let step = floored(16 * dx, under)
+    (mut s.x).push(ax + whole)
+    (mut s.left).push(start - whole * under)
+    (mut s.step).push(step)
+    (mut s.more).push(16 * dx - step * under)
+    (mut s.under).push(under)
+    (mut s.way).push(way)
+    (mut s.from).push(from)
+    (mut s.until).push(until)
+    (mut s.next).push(row[from / SAMPLES])
+    row[from / SAMPLES] = s.x.len - 1
+}
+
+// The lengths covered in one row of pixels: `part` for pixels covered in part,
+// and in `run` 256 added where a stretch of whole pixels begins and taken off
+// where it ends. `low` and `high` bound the pixels touched.
+struct Lengths {
+    part: List[int],
+    run: List[int],
+    low: int,
+    high: int,
+}
+
+fn add_length(mut t: Lengths, from: int, to: int) {
+    let i = from / 256
+    let j = to / 256
+    if i == j {
+        t.part[i] += to - from
+    } else {
+        t.part[i] += i * 256 + 256 - from
+        t.part[j] += to - j * 256
+        t.run[i + 1] += 256
+        t.run[j] -= 256
+    }
+    t.low = smaller(t.low, i)
+    t.high = larger(t.high, j)
+}
+
+// Add what is inside on one sample line. `on` holds the sides that cross it, n
+// of them, from left to right.
+fn add_line(mut t: Lengths, s: Sides, on: List[int], n: int, wide: int, even_odd: bool) {
+    var passed: int = 0
+    for k in 0..n - 1 {
+        passed += s.way[on[k]]
+        if passed == 0 || even_odd && passed % 2 == 0 {
+            continue
+        }
+        let from = larger(s.x[on[k]], 0)
+        let to = smaller(s.x[on[k + 1]], wide)
+        if from < to {
+            add_length(mut t, from, to)
+        }
+    }
+}
 
 /// Fill a path into the part `to` of a mask. The path's 0, 0 is the corner of
 /// `to`. The coverage of every pixel of `to` that exists is replaced, and no
 /// other pixel is touched. Contours may overlap and turn either way; what is
 /// inside is where their turns do not add up to nothing, or with `even_odd`
 /// where they add up to an odd number. A contour left open counts as closed.
-#[allow(w1002)]
 pub fn fill_path(mut m: Mask, to: Rect, p: Path, even_odd: bool) {
-    if p.xs.len > 5 && even_odd && to.w == FARTHEST then return
+    let seen = meet(to, rect(0, 0, m.w, m.h))
+    if is_empty(seen) then return
+    // Positions are counted from the corner of what is seen.
+    let across = plus(seen.x, -to.x)
+    let down = plus(seen.y, -to.y)
+    if p.first.len == 0 || across > FARTHEST / 256 || down > FARTHEST / 256 {
+        // Nothing drawn, or nothing that could reach here.
+        cover(mut m, seen, 0)
+        return
+    }
+    region work {
+        fill_seen(mut m, seen, across * 256, down * 256, p, even_odd)
+    }
+}
+
+fn zeros(n: int) -> List[int] {
+    var out = List[int]()
+    for _ in 0..n {
+        (mut out).push(0)
+    }
+    out
+}
+
+fn fill_seen(mut m: Mask, seen: Rect, left: int, top: int, p: Path, even_odd: bool) {
+    let lines = seen.h * SAMPLES
+    var row = List[int]()
+    for _ in 0..seen.h {
+        (mut row).push(-1)
+    }
+    var s = Sides {
+        x: List[int](),
+        left: List[int](),
+        step: List[int](),
+        more: List[int](),
+        under: List[int](),
+        way: List[int](),
+        from: List[int](),
+        until: List[int](),
+        next: List[int](),
+    }
+    for c in 0..p.first.len {
+        let first = p.first[c]
+        let end = if c + 1 < p.first.len then p.first[c + 1] else p.xs.len
+        var k = end - 1
+        // From the last point to the first, and so on around.
+        for i in first..end {
+            add_side(
+                mut s,
+                mut row,
+                lines,
+                p.xs[k] - left,
+                p.ys[k] - top,
+                p.xs[i] - left,
+                p.ys[i] - top,
+            )
+            k = i
+        }
+    }
+    let wide = seen.w * 256
+    var t = Lengths { part: zeros(seen.w + 1), run: zeros(seen.w + 1), low: 0, high: -1 }
+    // The sides that cross the sample line at hand, from left to right.
+    var on = zeros(s.x.len)
+    var n: int = 0
+    for y in 0..seen.h {
+        t.low = seen.w
+        t.high = -1
+        if n > 0 || row[y] >= 0 {
+            for line in y * SAMPLES..y * SAMPLES + SAMPLES {
+                n = go_down(mut s, mut on, n, line)
+                var e = row[y]
+                while e >= 0 {
+                    if s.from[e] == line {
+                        on[n] = e
+                        n += 1
+                    }
+                    e = s.next[e]
+                }
+                in_order(s, mut on, n)
+                add_line(mut t, s, on, n, wide, even_odd)
+            }
+        }
+        put_row(mut m, seen, y, mut t)
+    }
+}
+
+// Move the sides at hand on to a sample line, without those that end above it.
+// The answer is how many are left.
+fn go_down(mut s: Sides, mut on: List[int], n: int, line: int) -> int {
+    var kept: int = 0
+    for k in 0..n {
+        let e = on[k]
+        if s.until[e] > line {
+            s.x[e] += s.step[e]
+            s.left[e] += s.more[e]
+            if s.left[e] >= s.under[e] {
+                s.left[e] -= s.under[e]
+                s.x[e] += 1
+            }
+            on[kept] = e
+            kept += 1
+        }
+    }
+    kept
+}
+
+// Put the first n into order from left to right. They nearly are already, since
+// they were on the sample line above.
+fn in_order(s: Sides, mut on: List[int], n: int) {
+    for k in 1..n {
+        let e = on[k]
+        let x = s.x[e]
+        var j = k
+        while j > 0 && s.x[on[j - 1]] > x {
+            on[j] = on[j - 1]
+            j -= 1
+        }
+        on[j] = e
+    }
+}
+
+// Store the coverage of one row of pixels, and clear the lengths again.
+fn put_row(mut m: Mask, seen: Rect, y: int, mut t: Lengths) {
+    let at = (seen.y + y) * m.w + seen.x
+    let high = smaller(t.high, seen.w - 1)
+    if high < t.low {
+        rows.fill8(mut m.cov, at, seen.w, 0)
+    } else {
+        rows.fill8(mut m.cov, at, t.low, 0)
+        rows.fill8(mut m.cov, at + high + 1, seen.w - high - 1, 0)
+        var whole: int = 0
+        for x in t.low..high + 1 {
+            whole += t.run[x]
+            rows.put8(mut m.cov, at + x, (510 * (t.part[x] + whole) + 8192) / 16384)
+            t.part[x] = 0
+            t.run[x] = 0
+        }
+    }
+    // A stretch may end exactly at the right side, one place past the last pixel.
+    t.part[seen.w] = 0
+    t.run[seen.w] = 0
 }

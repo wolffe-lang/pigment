@@ -91,3 +91,4 @@ fn bend_to
 fn curve_to
 fn close_path
 fn fill_path
+fn clear_path
