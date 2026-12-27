@@ -1133,3 +1133,17 @@ within = "fn placed("
 gate = "icons"
 edits = [["nearest(v * 256 * size, k.box * ONE)", "floored(v * 256 * size, k.box * ONE)"]]
 red = ["icons.pictures"]
+
+[[plant]]
+name = "put a new blank icon where one was"
+file = "icons.lu"
+within = "pub fn drop_icon("
+edits = [["k.held[at].live = false", "k.held[at].live = false\n    k.held[at].icon = blank_icon()"]]
+red = ["steady.icon_dropping"]
+
+[[plant]]
+name = "allow ten times the usual work"
+file = "icons.lu"
+within = "pub const ICON_WORK"
+edits = [["400000", "4000000"]]
+red = ["icon.work"]
