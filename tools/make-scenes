@@ -20,6 +20,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverage import covered, shaded  # noqa: E402
+from paths import coverage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "tests" / "scenes"
@@ -461,6 +462,40 @@ def bold():
     return b
 
 
+def paths():
+    """A letter with a hole, overlapping contours both ways, two rules, curves of both kinds, and cut shapes."""
+    b = Picture(64, 48, BGRX)
+    a = Area(b)
+    a.fill((0, 0, 64, 48), rgba(240, 236, 226))
+    m = {at: 200 for at in cells((0, 0, 64, 48))}
+
+    def draw(to, steps, even_odd, c):
+        x, y, w, h = to
+        m.update({(x + i, y + j): v for (i, j), v in coverage(steps, w, h, even_odd).items() if (x + i, y + j) in m})
+        part = [at for at in cells(to) if at in m]
+        a.stamp(x, y, {at: m[at] for at in part}, to, c)
+
+    ring = [("M", 1280, 100), ("Q", 2500, 100, 2500, 1500), ("Q", 2500, 2900, 1280, 2900), ("Q", 60, 2900, 60, 1500),
+            ("Q", 60, 100, 1280, 100), ("Z",)]
+    inner = [("M", 1280, 700), ("Q", 700, 700, 700, 1500), ("Q", 700, 2300, 1280, 2300), ("Q", 1860, 2300, 1860, 1500),
+             ("Q", 1860, 700, 1280, 700), ("Z",)]
+    draw((2, 2, 11, 13), ring + inner, False, rgba(20, 20, 30))
+    bars = [("M", 100, 1000), ("L", 3900, 700), ("L", 3900, 1700), ("L", 100, 2000), ("Z",),
+            ("M", 1500, 100), ("L", 2500, 100), ("L", 2600, 3200), ("L", 1400, 3200), ("Z",)]
+    draw((16, 2, 16, 13), bars, False, rgba(160, 30, 60))
+    draw((34, 2, 16, 13), bars[:5] + [("M", 1500, 100), ("L", 1400, 3200), ("L", 2600, 3200), ("L", 2500, 100), ("Z",)], False,
+         rgba(30, 110, 60))
+    star = [("M", 2000, 80), ("L", 3150, 3700), ("L", 100, 1450), ("L", 3900, 1450), ("L", 850, 3700)]
+    draw((2, 18, 16, 15), star, False, rgba(190, 120, 0))
+    draw((20, 18, 16, 15), star, True, rgba(190, 120, 0))
+    heart = [("M", 2050, 3700), ("C", -900, 1900, 400, -300, 2050, 900), ("C", 3700, -300, 5000, 1900, 2050, 3700), ("Z",)]
+    draw((38, 18, 16, 15), heart, False, rgba(200, 20, 40, 170))
+    draw((56, 34, 20, 20), heart, False, rgba(0, 0, 90))
+    draw((-6, 36, 16, 15), heart, False, rgba(0, 0, 90))
+    draw((14, 36, 30, 9), [("M", -3000, 1100), ("L", 9000, 1000), ("L", 9000, 1060), ("L", -3000, 1160)], False, rgba(0, 0, 0))
+    return b
+
+
 SCENES = {
     "fills": fills,
     "tints": lambda: tints(BGRA),
@@ -480,6 +515,7 @@ SCENES = {
     "desktop_shadow": lambda: desktop_shadow(1, 2),
     "desktop_shadow_moved": lambda: desktop_shadow(9, 7),
     "panel": panel,
+    "paths": paths,
     "rounds": lambda: rounds(BGRA),
     "rounds_opaque": lambda: rounds(BGRX),
     "layers": lambda: layers(BGRA),

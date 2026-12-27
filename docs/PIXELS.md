@@ -40,6 +40,21 @@ So a source with alpha 0 and colour 0 changes nothing, alpha 255 replaces, and a
 is the paper; both are stored and nothing shows through. In a bold cell the bit counts as set if it or the one to its left
 in the same cell is set, and the ink is put over the paper once.
 
+**Paths.** Positions are whole numbers of 1/256 pixel, x to the right and y down. `near(n / d)` is the nearest whole number to a
+fraction, a half going up: floor((2n + d) / 2d).
+
+1. *Curves become lines.* A curve with the points P0, P1, P2 (and P3) is cut into n parts, equal in its parameter, n being
+   the smallest of 1, 2, 4, ... 256 for which 3D <= 64 n^2 (with P3) or D <= 64 n^2 (without), or else 256. D is the
+   largest, without its sign, of the x and the y of P0 - 2 P1 + P2, and with P3 of P1 - 2 P2 + P3 too. Part i ends at the
+   curve's point for the parameter i / n, worked out exactly, and then x and y each go to `near`. Lines join those points.
+2. *Contours close.* A contour that was left open is closed by a line from its last point to its first.
+3. *Sample lines.* Each row of pixels has 32, at y = 4, 12, 20, ... 252 from its top. A line of the contour whose upper end
+   is a and whose lower end is b crosses the sample line at y if a.y <= y < b.y, at x = a.x + near((b.x - a.x)(y - a.y) /
+   (b.y - a.y)). It counts +1 if the contour goes down there and -1 if it goes up.
+4. *Inside.* On a sample line, going to the right, the sum of the crossings passed is kept. A stretch is inside while the
+   sum is not 0, or with the even-odd rule while it is odd. Crossings at the same x leave nothing between them.
+5. *Coverage.* T is the length inside a pixel, added up over its 32 sample lines: 0 to 8192. M = floor((510 T + 8192) / 16384).
+
 **Round corners.** Each pixel has 256 by 256 sample points, at odd multiples of 1/512 pixel. In a corner of radius r a
 sample is inside if its distance from the arc's centre is at most r. With n samples inside, the coverage is
 
