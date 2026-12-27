@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""outline-sheet DIR OUT.png NAME...: outline icons of 16 pixels, each with itself four times as large; dark, then light."""
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from icondraw import draw, over  # noqa: E402
+from iconfile import read  # noqa: E402
+
+ACROSS, CELL, ROW = 6, 112, 88
+
+
+def main(folder, out, *names):
+    rows = -(-len(names) // ACROSS)
+    wide, sheet = ACROSS * CELL, []
+    for back, line in (((30, 30, 46), (205, 214, 244)), ((239, 241, 245), (76, 79, 105))):
+        part = [[(255, *back)] * wide for _ in range(rows * ROW)]
+        for n, name in enumerate(names):
+            ink = (82, 148, 226) if name.startswith("folder") else line
+            picture = draw(read(Path(folder, name + "-16.svg").read_bytes()), 16, (ink, ink))
+            left, top = n % ACROSS * CELL + 8, n // ACROSS * ROW + 12
+            for x0, y0, times in ((left, top + 24, 1), (left + 24, top, 4)):
+                for y in range(16 * times):
+                    for x in range(16 * times):
+                        at = part[y0 + y]
+                        at[x0 + x] = over(picture[y // times][x // times], at[x0 + x])
+        sheet += part
+    raw = b"".join(b"\0" + bytes(v for c in line for v in c[1:]) for line in sheet)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    Path(out).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", wide, len(sheet), 8, 2, 0, 0, 0))
+                          + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+main(*sys.argv[1:])

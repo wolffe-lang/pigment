@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Check a set of icons: python3 -I tools/check-icons DIR [--tone '#5294e2=1' ...], or --self-test.
+
+It names each file that is wrong and why. What it looks for is in docs/ICONS.md, "A set of icons"."""
+import argparse
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from iconset import check, work  # noqa: E402
+from iconfile import read  # noqa: E402
+
+LICENCE = "<!-- SPDX-License-Identifier: GPL-3.0-or-later -->\n"
+
+
+def svg(box, inside):
+    return (LICENCE + f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {box} {box}">{inside}</svg>\n').encode()
+
+
+def self_test():
+    """A set that is right, and then one thing wrong with it at a time."""
+    tone, ends = 'fill="var(--tone-1, #5294e2)"', 'stroke-linecap="round" stroke-linejoin="round"'
+    line = f'<path d="M3 3H13" fill="none" stroke="var(--tone-1, #5294e2)" stroke-width="1.5" {ends}/>'
+    good = {"names.txt": b"a both\nb.c outline\n", "a.svg": svg(64, f'<path d="M8 8H50V50Z" {tone}/>'), "a-16.svg": svg(16, line),
+            "b.c-16.svg": svg(16, line)}
+    good["drawn/a.svg"] = good["a.svg"].replace(tone.encode(), b'fill="#5294E2"')
+    tones = {"#5294e2": 1}
+    from flatten import flatten
+    good["a.svg"] = flatten(good["drawn/a.svg"].decode(), tones)[0].encode()
+    many = "".join(f'<path d="M8 {8 + i % 40}L56 {9 + i % 40}V8Z" {tone}/>' for i in range(200))
+    cases = [("missing", "names.txt", None), ("missing", "a-16.svg", None), ("missing", "a.svg", None), ("name", "d.svg", good["a.svg"]),
+             ("name", "names.txt", b"a both\nb.c outline\nA both\n"), ("name", "names.txt", b"a both\nb.c outline\na both\n"),
+             ("file", "a-16.svg", good["a-16.svg"].replace(b"H13", b"H13x")), ("licence", "a-16.svg", good["a-16.svg"].replace(b"SPDX", b"by")),
+             ("box", "a-16.svg", good["a-16.svg"].replace(b"0 0 16 16", b"0 0 24 24")),
+             ("tone", "a.svg", svg(64, '<path d="M8 8H50V50Z" fill="#5294e2"/>')),
+             ("outline", "a-16.svg", good["a-16.svg"].replace(b"tone-1", b"tone-2")), ("outline", "a-16.svg", good["a-16.svg"].replace(b'"1.5"', b'"1.4"')),
+             ("outline", "a-16.svg", svg(16, f'<path d="M3 3H13V13Z" {tone}/>')), ("margin", "a-16.svg", good["a-16.svg"].replace(b"M3 3", b"M1.7 3")),
+             ("margin", "a.svg", svg(64, f'<path d="M3.9 8H50V50Z" {tone}/>')), ("work", "a.svg", svg(64, many)),
+             ("gradient", "a.svg", svg(64, '<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="9" y2="9"><stop offset="0" stop-color="var(--tone-1, #000)"/>'
+                                           f'<stop offset="1" stop-color="var(--tone-2, #000)"/></linearGradient></defs><path d="M8 8H50V50Z" {tone}/>')),
+             ("drawn", "a.svg", good["a.svg"].replace(b"50", b"51")), ("drawn", "drawn/a.svg", good["drawn/a.svg"].replace(b"<path", b"<text/><path"))]
+    bad = check(good, tones)
+    # Just under each bound, and just over. A square of H units in a box of 64 is 32 + 512 H at 512 pixels, worked out by
+    # hand: 19 of 40 units and one of 20 are 400,000 exactly.
+    squares = "".join(f'<rect x="4" y="{4 + i / 4:g}" width="8" height="40" {tone}/>' for i in range(19))
+    for name, most, just, over in (("a.svg", 400000, squares + f'<rect x="4" y="4" width="8" height="20" {tone}/>',
+                                    squares + f'<rect x="4" y="4" width="8" height="20.02" {tone}/>'), (None, 200000, None, None)):
+        if name:
+            files = [{**good, "a.svg": svg(64, x)} for x in (just, over)]
+        else:
+            # An outline: one more dot at a time until it is too much. The first set over the bound must be refused, and the
+            # one before it, less than one part in a hundred below, taken.
+            n = next(n for n in range(1, 999) if work(read(svg(16, line * n)), 64) > most)
+            files = [{**good, "a-16.svg": svg(16, line * k)} for k in (n - 1, n)]
+            if work(read(files[0]["a-16.svg"]), 64) < most * .95:
+                bad.append(("a-16.svg", "work", "the row is far below its bound"))
+        for f in files:
+            f.pop("drawn/a.svg")
+        said = [[x for x in check(f, tones) if x[1] == "work"] for f in files]
+        if said[0] or not said[1]:
+            bad.append((name or "a-16.svg", "work", f"just under {most}: {said[0]}, just over: {said[1]}"))
+    for x in bad:
+        print("FAIL the good set:", *x)
+    for why, name, data in cases:
+        files = {k: v for k, v in {**good, name: data}.items() if v is not None}
+        got = check(files, tones)
+        if not any(x[1] == why for x in got):
+            print(f"FAIL {why} in {name}: found {got}")
+            bad.append(why)
+    print("RED" if bad else "GREEN", f"check-icons: {len(cases)} faults")
+    return 1 if bad else 0
+
+
+p = argparse.ArgumentParser()
+p.add_argument("set", type=Path, nargs="?")
+p.add_argument("--tone", action="append", default=[])
+p.add_argument("--self-test", action="store_true")
+a = p.parse_args()
+if a.self_test:
+    sys.exit(self_test())
+files = {str(f.relative_to(a.set)): f.read_bytes() for f in sorted(a.set.rglob("*")) if f.is_file()}
+found = check(files, {t.partition("=")[0].lower(): int(t.partition("=")[2]) for t in a.tone})
+for name, why, what in found:
+    print(f"FAIL {name}: {why}: {what}")
+print("RED" if found else "GREEN", f"{len(files)} files")
+sys.exit(1 if found else 0)
