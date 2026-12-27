@@ -776,3 +776,108 @@ within = "fn draw_cell("
 gate = "scenes"
 edits = [["laid(ink, paper)", "ink.word"]]
 red = ["scenes.bold", "scenes.words"]
+
+[[plant]]
+name = "round a half down in a path"
+file = "path.lu"
+within = "fn nearest("
+edits = [["2 * n + d", "2 * n + d - 1"]]
+red = ["path.curve"]
+
+[[plant]]
+name = "cross a sample line at the next whole number"
+file = "path.lu"
+within = "fn add_down("
+edits = [["+ (by - ay)\n    let whole", "\n    let whole"]]
+red = ["path.fill", "path.curve"]
+
+[[plant]]
+name = "let a line end on the sample line it should not reach"
+file = "path.lu"
+within = "fn sample_at("
+edits = [["y + 3", "y + 4"]]
+red = ["path.fill", "path.by_hand"]
+
+[[plant]]
+name = "take the even-odd rule for the other"
+file = "path.lu"
+within = "fn add_line("
+edits = [["passed == 0 || even_odd && passed % 2 == 0", "passed % 2 == 0"]]
+red = ["path.by_hand", "path.fill"]
+
+[[plant]]
+name = "count every turn as down"
+file = "path.lu"
+within = "fn add_side("
+edits = [["ax, ay, -1", "ax, ay, 1"]]
+red = ["path.by_hand", "path.fill"]
+
+[[plant]]
+name = "leave an open contour open"
+file = "path.lu"
+within = "fn fill_seen("
+edits = [["var k = end - 1", "var k = first"]]
+red = ["path.fill", "path.steps"]
+
+[[plant]]
+name = "keep the crossings in the order they came"
+file = "path.lu"
+within = "fn in_order("
+edits = [["while j > 0 && s.x[on[j - 1]] > x {", "while j > n {"]]
+red = ["path.fill", "path.curve"]
+
+[[plant]]
+name = "forget what is left over from line to line"
+file = "path.lu"
+within = "fn go_down("
+edits = [["if s.left[e] >= s.under[e] {", "if s.left[e] < 0 {"]]
+red = ["path.fill", "path.curve"]
+
+[[plant]]
+name = "cut a curve into fewer lines"
+file = "path.lu"
+within = "fn parts_of("
+edits = [["64 * n * n", "256 * n * n"]]
+red = ["path.curve", "path.steps"]
+
+[[plant]]
+name = "leave the pixels no line touches"
+file = "path.lu"
+within = "fn put_row("
+edits = [["rows.fill8(mut m.cov, at, seen.w, 0)", ""]]
+red = ["path.fill", "path.extremes"]
+
+[[plant]]
+name = "fill from the corner of the mask"
+file = "path.lu"
+within = "fn put_row("
+edits = [["(seen.y + y) * m.w + seen.x", "(seen.y + y) * m.w"]]
+red = ["path.fill", "path.extremes"]
+
+[[plant]]
+name = "go on from the last point after closing"
+file = "path.lu"
+within = "fn close_path("
+edits = [["p.going = false", "p.going = false\n    p.x = p.xs[p.xs.len - 1]\n    p.y = p.ys[p.ys.len - 1]"]]
+red = ["path.steps"]
+
+[[plant]]
+name = "keep the lines of every path"
+file = "path.lu"
+within = "pub fn fill_path("
+edits = [["region work {", "if true {"]]
+red = ["steady.memory"]
+
+[[plant]]
+name = "believe any position"
+file = "path.lu"
+within = "fn near_enough("
+edits = [["x >= -FARTHEST && x <= FARTHEST", "true"]]
+red = ["path.far_handle"]
+
+[[plant]]
+name = "keep the contours of a path that is emptied"
+file = "path.lu"
+within = "pub fn clear_path("
+edits = [["(mut p.first).clear()", ""]]
+red = ["path.steps"]
