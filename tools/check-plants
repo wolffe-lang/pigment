@@ -23,7 +23,7 @@ def fresh():
     shutil.rmtree(COPY, ignore_errors=True)
     COPY.mkdir(parents=True)
     for name in subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n"):
-        if name.endswith(".lu") or name in ("wolf.pkg", "tests/surface.txt", "tests/public.txt"):
+        if name.endswith(".lu") or name.startswith("tools/") or name in ("wolf.pkg", "tests/surface.txt", "tests/public.txt"):
             (COPY / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, COPY / name)
 
@@ -32,7 +32,9 @@ def spoil(plant):
     path = COPY / plant["file"]
     text = path.read_text()
     start = text.index(plant["within"])
-    end = text.index("\n}\n", start)
+    # A function of the library ends with its brace, one of a tool where the next begins.
+    ends = ("\n}\n",) if plant["file"].endswith(".lu") else ("\ndef ", "\nclass ", "\n    def ")
+    end = min((i for i in (text.find(x, start + 1) for x in ends) if i >= 0), default=len(text))
     part = text[start:end]
     for old, new in plant["edits"]:
         if old not in part:
@@ -51,7 +53,12 @@ def families(red):
 
 def gate(kind, engine, red=()):
     args = {"rows": ["tools/check-rows", "--quiet", "--engine", engine, *[y for x in families(red) for y in ("--family", x)]],
-            "vectors": ["tools/check-vectors"], "source": ["tools/check-source"], "round": ["tools/check-round", "--engine", engine], "consumer": ["tools/check-consumer"], "icons": ["tools/check-iconfiles", "--engine", engine, "--many", "400"], "speed": ["tools/check-speed"], "scenes": ["tools/check-scenes", "--engine", engine], "font": ["tools/check-font"]}[kind]
+            "vectors": ["tools/check-vectors"], "source": ["tools/check-source"], "round": ["tools/check-round", "--engine", engine], "consumer": ["tools/check-consumer"], "icons": ["tools/check-iconfiles", "--engine", engine, "--many", "400"], "speed": ["tools/check-speed"], "scenes": ["tools/check-scenes", "--engine", engine], "font": ["tools/check-font"]}.get(kind)
+    if kind in ("flatten", "set"):
+        # The fault is in the tool itself.
+        args = [COPY / "tools/check-flatten", "--small"] if kind == "flatten" else [COPY / "tools/check-icons", "--self-test"]
+        got = subprocess.run([sys.executable, "-I", *args], cwd=ROOT, capture_output=True, text=True)
+        return got.returncode, got.stdout + got.stderr
     got = subprocess.run([sys.executable, "-I", *args, "--tree", COPY], cwd=ROOT, capture_output=True, text=True)
     return got.returncode, got.stdout + got.stderr
 

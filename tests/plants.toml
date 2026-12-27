@@ -1147,3 +1147,107 @@ file = "icons.lu"
 within = "pub const ICON_WORK"
 edits = [["400000", "4000000"]]
 red = ["icon.work"]
+
+[[plant]]
+name = "apply an inner move before the outer one"
+file = "tools/flatten.py"
+within = "    def walk(self,"
+gate = "flatten"
+edits = [["self.walk(n, times(m, matrix(n.attributes.get(\"transform\", \"\"), n.line))", "self.walk(n, times(matrix(n.attributes.get(\"transform\", \"\"), n.line), m)"]]
+red = ["flatten.nested", "flatten.pairs"]
+
+[[plant]]
+name = "leave a stroke as wide as it was written"
+file = "tools/flatten.py"
+within = "    def shape(self,"
+gate = "flatten"
+edits = [["said(wide * scale)", "said(wide)"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "turn an arc the other way"
+file = "tools/flatten.py"
+within = "def arc("
+gate = "flatten"
+edits = [["if sweep and way < 0", "if not sweep and way < 0"], ["if not sweep and way > 0", "if sweep and way > 0"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "take the large arc for the small one"
+file = "tools/flatten.py"
+within = "def arc("
+gate = "flatten"
+edits = [["-1 if large == sweep else 1", "1 if large == sweep else -1"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "forget what is inherited"
+file = "tools/flatten.py"
+within = "    def style(self,"
+gate = "flatten"
+edits = [["{**above, **ALONE,", "{**INHERITED, **ALONE,"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "forget where the box begins"
+file = "tools/flatten.py"
+within = "    def root(self,"
+gate = "flatten"
+edits = [["-box[0], -box[1]", "0, 0"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "leave a gradient in the shape's box"
+file = "tools/flatten.py"
+within = "    def gradient(self,"
+gate = "flatten"
+edits = [["        if own:\n            x, y, w, h", "        if False:\n            x, y, w, h"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "count 72 points an inch as pixels"
+file = "tools/flatten.py"
+within = "UNITS = {"
+gate = "flatten"
+edits = [["96 / 72", "1"]]
+red = ["flatten.pairs"]
+
+[[plant]]
+name = "hand the opacity of a group to each shape"
+file = "tools/flatten.py"
+within = "    def walk(self,"
+gate = "flatten"
+edits = [["self.painted() - before > 1", "self.painted() - before > 99"]]
+red = ["flatten.refuses"]
+
+[[plant]]
+name = "lose the licence"
+file = "tools/flatten.py"
+within = "    def comment(data)"
+gate = "flatten"
+edits = [["kept.append(data.strip())", "dropped.append(\"a comment\")"]]
+red = ["flatten.licence"]
+
+[[plant]]
+name = "let an icon reach its edge"
+file = "tools/iconset.py"
+within = "def faults("
+gate = "set"
+edits = [["SMALL_EDGE if small else BIG_EDGE", "0"]]
+red = ["margin"]
+
+[[plant]]
+name = "refuse a file that asks for just what is allowed"
+file = "tools/iconset.py"
+within = "def faults("
+gate = "set"
+edits = [["work(icon, size) > most", "work(icon, size) >= most"]]
+red = ["just under 400000"]
+
+[[plant]]
+name = "take outlines at any amount of work"
+file = "tools/iconset.py"
+within = "def faults("
+gate = "set"
+edits = [["SMALL_WORK if small else BIG_WORK", "(10 ** 9, 16) if small else BIG_WORK"]]
+red = ["just under 200000"]
