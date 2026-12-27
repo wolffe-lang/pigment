@@ -186,7 +186,7 @@ fn steps_kept() -> int ! pigment.BitmapError {
     }
     // A path that is emptied and drawn again is as a new one.
     let square = [0, 300, 300, 1, 1200, 300, 1, 1200, 1200, 1, 300, 1200, 4]
-    var p = build([0, 0, 0, 1, 3000, 0, 1, 3000, 2500])
+    var p = build([0, 0, 0, 1, 3000, 0, 1, 3000, 2500, 0, 9, 9, 1, 90, 2000, 1, 2000, 90])
     pigment.clear_path(mut p)
     pigment.move_to(mut p, 300, 300)
     pigment.line_to(mut p, 1200, 300)
