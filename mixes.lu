@@ -1,0 +1,70 @@
+//! What an ink gives on a paper, for each coverage there is, worked out once.
+//! Letters on a paper of one colour are then looked up and not mixed.
+
+use pigment.rows
+
+/// The pixels that one ink can give on one paper: 256, in 1,024 bytes. It is
+/// made once and mixed again for other colours. Nothing here says whether that
+/// pays: to mix is the work of about three letters.
+pub struct Mixes {
+    px: rows.Pixels,
+    ink: int,
+    paper: int,
+    // What the bitmap or-s into each pixel, or -1 before the first `mix`.
+    top: int,
+}
+
+/// Room for them, with nothing mixed.
+pub fn mixes() -> Mixes ! {no_memory} {
+    let px = rows.pixels(256)?
+    Mixes { px: px, ink: 0, paper: 0, top: -1 }
+}
+
+/// Give the room back.
+pub fn end_mixes(take t: Mixes) {
+    rows.end_pixels(take t.px)
+}
+
+/// Whether this ink on this paper is what is there, for a bitmap of the format
+/// that `b` has.
+pub fn is_mixed(t: Mixes, b: Bitmap, ink: Color, paper: Color) -> bool {
+    t.top == top_byte(b) as int && t.ink == ink.word && t.paper == paper.word
+}
+
+/// Mix this ink with this paper, for bitmaps of the format that `b` has. If
+/// that is what is there, nothing is done.
+pub fn mix(mut t: Mixes, b: Bitmap, ink: Color, paper: Color) {
+    if is_mixed(t, b, ink, paper) then return
+    let top = top_byte(b)
+    rows.mixes(mut t.px, ink.word as u32, paper.word as u32 | top, top)
+    t.ink = ink.word
+    t.paper = paper.word
+    t.top = top as int
+}
+
+/// Exactly what `fill` of `r` with the paper leaves, and then `stamp` of the
+/// ink through `part` of the mask, cut to `r`. So all of `r` is written, and
+/// nothing of what was there shows, whatever the paper's alpha.
+pub fn stamp_on(mut dst: Bitmap, a: Area, r: Rect, x: int, y: int, m: Mask, part: Rect, t: Mixes) {
+    assert(t.top == top_byte(dst) as int)
+    let to = place(a, r)
+    if is_empty(to) then return
+    let f = fit(clipped(a, r), x, y, part, m.w, m.h)
+    // A mask that is nowhere in `r` has no place there.
+    let none = f.w == 0 || f.h == 0
+    rows.stamp_on(
+        mut dst.px,
+        to.y * dst.w + to.x,
+        dst.w,
+        to.w,
+        to.h,
+        m.cov,
+        f.y * m.w + f.x,
+        m.w,
+        if none then 0 else f.left - to.x,
+        if none then 0 else f.top - to.y,
+        f.w,
+        f.h,
+        t.px,
+    )
+}

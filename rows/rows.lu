@@ -369,6 +369,77 @@ pub(pkg) fn stamp(
     }
 }
 
+/// The 256 pixels that a colour gives on another, for each coverage. `set` is
+/// or-ed into each.
+#[allow(w1002)]
+pub(pkg) fn mixes(mut t: Pixels, word: u32, under: u32, set: u32) {
+    let ta = pixels_at(t, 0, 256)
+    let p = word as wrapping[u32]
+    let d = under as wrapping[u32]
+    // # Safety: 256 pixels are checked (1).
+    unsafe {
+        let to = ta as *u32
+        for k in 0..256 { to[k] = blended(scaled(p, k as wrapping[u32]), d) as u32 | set }
+    }
+}
+
+/// Store a box of `wide` by `high` pixels: what the table `t` has for each
+/// coverage inside a mask of n by h, which begins `left`, `top` in the box, and
+/// elsewhere what it has for 0. Rows are apart as in `stamp`.
+#[allow(w1002)]
+pub(pkg) fn stamp_on(
+    mut d: Pixels,
+    at: int,
+    step: int,
+    wide: int,
+    high: int,
+    m: Coverage,
+    from: int,
+    across: int,
+    left: int,
+    top: int,
+    n: int,
+    h: int,
+    t: Pixels,
+) {
+    assert(wide > 0 && high > 0 && step >= wide && across >= n)
+    assert(left >= 0 && n >= 0 && left + n <= wide && top >= 0 && h >= 0 && top + h <= high)
+    let pixels = (high - 1) * step + wide
+    let bytes = if n == 0 || h == 0 then 0 else (h - 1) * across + n
+    let da = pixels_at(d, at, pixels)
+    let ma = coverage_at(m, from, bytes)
+    let ta = pixels_at(t, 0, 256)
+    apart(da, pixels * 4, ma, bytes)
+    apart(da, pixels * 4, ta, 1024)
+    let bottom = if bytes == 0 then top else top + h
+    // # Safety: from the first pixel of the box to its last and from the first byte
+    // of the mask to its last all is checked (1), and neither the mask nor the table
+    // shares a byte with the box (2). A byte of coverage is below 256.
+    unsafe {
+        let mix = ta as *u32
+        let plain = mix[0]
+        var row = da
+        var bits = ma
+        for y in 0..high {
+            let dst = row as *u32
+            if y < top || y >= bottom {
+                for x in 0..wide { dst[x] = plain }
+            } else {
+                let cov = bits as *u8
+                if n == wide {
+                    for x in 0..wide { dst[x] = mix[cov[x] as int] }
+                } else {
+                    for x in 0..left { dst[x] = plain }
+                    for x in 0..n { dst[left + x] = mix[cov[x] as int] }
+                    for x in left + n..wide { dst[x] = plain }
+                }
+                if y + 1 < bottom { bits += across as u64 }
+            }
+            if y + 1 < high { row += (step * 4) as u64 }
+        }
+    }
+}
+
 // The pixels a glyph lands on and the bytes it is made of, once both are known
 // to exist (1): their addresses.
 fn glyph_at(d: Pixels, at: int, step: int, f: Coverage, from: int, left: int, n: int, h: int) -> (

@@ -34,6 +34,9 @@ For each channel, alpha included:
 | the same with constant alpha `k` | scale `s` by `k`, then source over destination |
 | a colour through coverage `m` | scale the colour by `m`, then source over destination |
 
+**On a known paper.** Where a letter's paper is one known colour, `stamp_on` stores both at once: in the whole rectangle what the paper
+leaves when it replaces what was there, and then the ink through coverage `m` over that, with `m` = 0 where the mask is not.
+
 So a source with alpha 0 and colour 0 changes nothing, alpha 255 replaces, and an opaque destination stays opaque.
 
 **Characters.** A cell is 8 by 16 pixels. Where the glyph's bit is set the pixel is the ink over the paper, elsewhere it
