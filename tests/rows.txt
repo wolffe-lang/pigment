@@ -51,9 +51,9 @@ draw.over_faded
 draw.stamp
 draw.stamp_on
 draw.shift
-draw.edges
 draw.extremes
 draw.transparent
+edges.drawn
 shared.parts
 shared.tall
 shared.short

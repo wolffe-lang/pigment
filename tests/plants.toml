@@ -174,14 +174,14 @@ name = "cut the picture on the left and not its source"
 file = "area.lu"
 within = "fn fit("
 edits = [["real.x + seen.x - left", "real.x"]]
-red = ["draw.blit", "draw.over", "draw.stamp", "draw.edges"]
+red = ["draw.blit", "draw.over", "draw.stamp", "edges.drawn"]
 
 [[plant]]
 name = "move rows down from the top"
 file = "draw.lu"
 within = "fn shift("
 edits = [["if dy > 0 then", "if dy < 0 then"]]
-red = ["draw.shift"]
+red = ["draw.shift", "edges.drawn"]
 
 [[plant]]
 name = "believe the unused byte of an opaque source"
@@ -1320,7 +1320,7 @@ name = "look a pixel up by the coverage beside it"
 file = "rows/rows.lu"
 within = "fn stamp_on("
 edits = [["dst[left + x] = mix[cov[x] as int]", "dst[left + x] = mix[cov[0] as int]"]]
-red = ["rows.stamp_on", "draw.stamp_on"]
+red = ["rows.stamp_on", "draw.stamp_on", "edges.drawn"]
 
 [[plant]]
 name = "leave the paper out beside a letter"

@@ -1,0 +1,204 @@
+//! One call that draws, and what each pixel must be after it. For each pixel of
+//! the destination this asks whether it is inside every rectangle that limits the
+//! call, and where its source lies: no rectangle is ever intersected here.
+
+use check
+use pigment
+use reference
+
+pub const W: int = 13
+
+pub const H: int = 9
+
+pub const SW: int = 11
+
+pub const SH: int = 7
+
+pub const KINDS: int = 9
+
+pub struct Set {
+    pub dst: pigment.Bitmap,
+    pub src: pigment.Bitmap,
+    pub m: pigment.Mask,
+    pub mixed: pigment.Mixes,
+    pub was: List[int],
+    pub from: List[int],
+    pub cov: List[int],
+    pub opaque: bool,
+    pub opaque_src: bool,
+}
+
+pub struct Call {
+    pub kind: int,
+    pub x: int,
+    pub y: int,
+    pub r: pigment.Rect,
+    pub thick: int,
+    pub alpha: int,
+    // Where the paper goes, and its colour.
+    pub on: pigment.Rect,
+    pub under: pigment.Color,
+    pub dx: int,
+    pub dy: int,
+    pub c: pigment.Color,
+}
+
+pub fn set(format: int, format_src: int) -> Set ! pigment.BitmapError {
+    let d = pigment.bitmap(W, H, format)?
+    let s = pigment.bitmap(SW, SH, format_src)?
+    let m = pigment.mask(SW, SH)?
+    let mixed = pigment.mixes()?
+    Set {
+        dst: d,
+        src: s,
+        m: m,
+        mixed: mixed,
+        was: List[int](),
+        from: List[int](),
+        cov: List[int](),
+        opaque: format == pigment.BGRX,
+        opaque_src: format_src == pigment.BGRX,
+    }
+}
+
+pub fn finish(take s: Set) {
+    pigment.end_bitmap(take s.dst)
+    pigment.end_bitmap(take s.src)
+    pigment.end_mask(take s.m)
+    pigment.end_mixes(take s.mixed)
+}
+
+pub fn deal(mut s: Set, mut seed: int) {
+    (mut s.was).reset()
+    (mut s.from).reset()
+    (mut s.cov).reset()
+    for i in 0..W * H {
+        let p = check.word(mut seed)
+        pigment.poke(mut s.dst, i % W, i / W, p)
+        (mut s.was).push(if s.opaque then reference.opaque(p) else p)
+    }
+    for i in 0..SW * SH {
+        let p = check.word(mut seed)
+        let v = check.below(mut seed, 256)
+        pigment.poke(mut s.src, i % SW, i / SW, p)
+        pigment.cover(mut s.m, pigment.rect(i % SW, i / SW, 1, 1), v)
+        (mut s.from).push(if s.opaque_src then reference.opaque(p) else p)
+        (mut s.cov).push(v)
+    }
+}
+
+pub fn act(mut s: Set, a: pigment.Area, c: Call) {
+    match c.kind {
+        0 => pigment.fill(mut s.dst, a, c.r, c.c),
+        1 => pigment.tint(mut s.dst, a, c.r, c.c),
+        2 => pigment.outline(mut s.dst, a, c.r, c.thick, c.c),
+        3 => pigment.blit(mut s.dst, a, c.x, c.y, s.src, c.r),
+        4 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, 255),
+        5 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, c.alpha),
+        6 => pigment.stamp(mut s.dst, a, c.x, c.y, s.m, c.r, c.c),
+        7 => {
+            pigment.mix(mut s.mixed, s.dst, c.c, c.under)
+            pigment.stamp_on(mut s.dst, a, c.on, c.x, c.y, s.m, c.r, s.mixed)
+        },
+        _ => pigment.shift(mut s.dst, a, c.r, c.dx, c.dy),
+    }
+}
+
+fn hit(r: pigment.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+// Whether the bitmap's pixel is inside both rectangles; the second one counts
+// from the first one's corner.
+fn allowed(one: pigment.Rect, two: pigment.Rect, x: int, y: int) -> bool {
+    x >= 0 && x < W && y >= 0 && y < H && hit(one, x, y) && hit(two, x - one.x, y - one.y)
+}
+
+// What the pixel at x, y must be after the call, positions counting from ox, oy.
+fn want(
+    s: Set,
+    c: Call,
+    one: pigment.Rect,
+    two: pigment.Rect,
+    ox: int,
+    oy: int,
+    x: int,
+    y: int,
+) -> int {
+    let was = s.was[y * W + x]
+    if !allowed(one, two, x, y) then return was
+    let lx = x - ox
+    let ly = y - oy
+    let word = pigment.word_of(c.c)
+    let sx = lx - c.x + c.r.x
+    let sy = ly - c.y + c.r.y
+    if c.kind >= 3 && c.kind <= 6 {
+        if !hit(c.r, sx, sy) || sx < 0 || sx >= SW || sy < 0 || sy >= SH then return was
+    }
+    let out = match c.kind {
+        0 => if hit(c.r, lx, ly) then word else was,
+        1 => if hit(c.r, lx, ly) then reference.over(word, was) else was,
+        2 => {
+            let edge = lx < c.r.x + c.thick ||
+                lx >= c.r.x + c.r.w - c.thick ||
+                ly < c.r.y + c.thick ||
+                ly >= c.r.y + c.r.h - c.thick
+            if hit(c.r, lx, ly) && edge then word else was
+        },
+        3 => s.from[sy * SW + sx],
+        4 => reference.over(s.from[sy * SW + sx], was),
+        5 => reference.over(reference.scaled(s.from[sy * SW + sx], c.alpha), was),
+        6 => reference.over(reference.scaled(word, s.cov[sy * SW + sx]), was),
+        // The paper replaces what was there, wherever the mask is; then the ink goes over it.
+        7 => if hit(c.on, lx, ly) {
+            let seen = hit(c.r, sx, sy) && sx >= 0 && sx < SW && sy >= 0 && sy < SH
+            let k = if seen then s.cov[sy * SW + sx] else 0
+            let paper = pigment.word_of(c.under)
+            reference.over(
+                reference.scaled(word, k),
+                if s.opaque then reference.opaque(paper) else paper,
+            )
+        } else {
+            was
+        },
+        _ => {
+            let bx = x - c.dx
+            let by = y - c.dy
+            if hit(c.r, lx - c.dx, ly - c.dy) && allowed(one, two, bx, by) {
+                s.was[by * W + bx]
+            } else {
+                was
+            }
+        },
+    }
+    if s.opaque then reference.opaque(out) else out
+}
+
+// Compare the whole bitmap; answer how many pixels the call should change.
+pub fn compare(
+    mut r: check.Row,
+    s: Set,
+    c: Call,
+    one: pigment.Rect,
+    two: pigment.Rect,
+    ox: int,
+    oy: int,
+    case: int,
+) -> int {
+    var changed: int = 0
+    for y in 0..H {
+        for x in 0..W {
+            let p = want(s, c, one, two, ox, oy, x, y)
+            check.same(mut r, pigment.pixel(s.dst, x, y), p, case, y * 100 + x)
+            if p != s.was[y * W + x] {
+                changed += 1
+            }
+        }
+    }
+    changed
+}
+
+// A row whose calls hardly change anything shows nothing, so it fails.
+pub fn enough(mut r: check.Row, changed: int, calls: int) {
+    check.same(mut r, if changed >= calls * 2 then 1 else 0, 1, changed, calls)
+}
