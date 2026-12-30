@@ -25,6 +25,11 @@ fn mask
 fn end_mask
 fn coverage
 fn cover
+struct Mixes
+fn mixes
+fn end_mixes
+fn mix
+fn is_mixed
 struct Color
 fn rgb
 fn rgba
@@ -36,6 +41,7 @@ fn outline
 fn blit
 fn over
 fn stamp
+fn stamp_on
 fn shift
 struct Shared
 struct Layout

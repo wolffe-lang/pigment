@@ -18,6 +18,8 @@ rows.tint
 rows.stamp
 rows.stamp_rows
 rows.stamp_widths
+rows.mixes
+rows.stamp_on
 rows.glyph
 rows.glyph_over
 rows.fill8
@@ -39,6 +41,7 @@ bitmap.resize_keeps
 bitmap.resize_refused
 bitmap.resize_apart
 bitmap.trim
+bitmap.mixes
 draw.fill
 draw.tint
 draw.outline
@@ -46,6 +49,7 @@ draw.blit
 draw.over
 draw.over_faded
 draw.stamp
+draw.stamp_on
 draw.shift
 draw.edges
 draw.extremes

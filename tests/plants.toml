@@ -1314,3 +1314,95 @@ file = "rows/memory.lu"
 within = "fn trim("
 edits = [["    if m.room == m.len then return\n", "    if m.room >= m.len then return\n"]]
 red = ["bitmap.trim"]
+
+[[plant]]
+name = "look a pixel up by the coverage beside it"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [["dst[left + x] = mix[cov[x] as int]", "dst[left + x] = mix[cov[0] as int]"]]
+red = ["rows.stamp_on", "draw.stamp_on"]
+
+[[plant]]
+name = "leave the paper out beside a letter"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [["                    for x in 0..left { dst[x] = plain }\n", ""]]
+red = ["rows.stamp_on", "draw.stamp_on"]
+
+[[plant]]
+name = "leave the paper out under a letter"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [["if y < top || y >= bottom {\n                for x in 0..wide { dst[x] = plain }", "if y < top || y >= bottom {\n                for x in 0..(if y < top then wide else 0) { dst[x] = plain }"]]
+red = ["rows.stamp_on", "draw.stamp_on"]
+
+[[plant]]
+name = "read a mask as if its rows touched"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [["bits += across as u64", "bits += n as u64"]]
+red = ["rows.stamp_on", "draw.stamp_on"]
+
+[[plant]]
+name = "look up in a table that is too short"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [["pixels_at(t, 0, 256)", "pixels_at(t, 0, 1)"]]
+red = ["stamp_on.table"]
+
+[[plant]]
+name = "let a letter stand out of its box"
+file = "rows/rows.lu"
+within = "fn stamp_on("
+edits = [[" && left + n <= wide", ""], [" && top + h <= high", ""]]
+red = ["stamp_on.wide", "stamp_on.tall"]
+
+[[plant]]
+name = "mix only for another ink"
+file = "mixes.lu"
+within = "pub fn is_mixed("
+edits = [[" && t.paper == paper.word", ""]]
+red = ["bitmap.mixes"]
+
+[[plant]]
+name = "mix once for both formats"
+file = "mixes.lu"
+within = "pub fn is_mixed("
+edits = [["t.top == top_byte(b) as int", "t.top >= 0"]]
+red = ["bitmap.mixes"]
+
+[[plant]]
+name = "mix an opaque pixel without its top byte"
+file = "rows/rows.lu"
+within = "fn mixes("
+edits = [["as u32 | set", "as u32"]]
+red = ["rows.mixes"]
+
+[[plant]]
+name = "draw with colours that nobody mixed"
+file = "mixes.lu"
+within = "pub fn stamp_on("
+edits = [["    assert(t.top == top_byte(dst) as int)\n", ""]]
+red = ["stamp_on.not_mixed", "stamp_on.other_format"]
+
+[[plant]]
+name = "put the paper only where the letter is"
+file = "mixes.lu"
+within = "pub fn stamp_on("
+edits = [["let to = place(a, r)", "let to = place(a, meet(r, rect(x, y, part.w, part.h)))"]]
+red = ["draw.stamp_on"]
+
+[[plant]]
+name = "let a letter out of its box"
+file = "mixes.lu"
+within = "pub fn stamp_on("
+edits = [["fit(clipped(a, r), x, y, part, m.w, m.h)", "fit(a, x, y, part, m.w, m.h)"]]
+red = ["draw.stamp_on"]
+
+[[plant]]
+name = "mix again for every letter"
+file = "mixes.lu"
+within = "pub fn is_mixed("
+gate = "speed"
+edits = [["t.top == top_byte(b) as int", "t.top == 5"]]
+red = ["speed.letter:"]

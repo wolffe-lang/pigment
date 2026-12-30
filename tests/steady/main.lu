@@ -3,7 +3,7 @@
 use check
 use pigment
 
-const KINDS: int = 21
+const KINDS: int = 22
 
 const W: int = 60
 
@@ -20,12 +20,14 @@ struct Stage {
     damage: List[pigment.Rect],
     p: pigment.Path,
     seen: int,
+    mixed: pigment.Mixes,
 }
 
 fn stage() -> Stage ! {no_memory, bad_size, bad_format, unknown_image} {
     let b = pigment.bitmap(W, H, pigment.BGRX)?
     let s = pigment.bitmap(20, 20, pigment.BGRA)?
     let m = pigment.mask(20, 20)?
+    let mixed = pigment.mixes()?
     let f = pigment.console_font()?
     let k = pigment.shapes(9)?
     var r = pigment.renderer_of(64, 20)?
@@ -56,6 +58,7 @@ fn stage() -> Stage ! {no_memory, bad_size, bad_format, unknown_image} {
         damage: [pigment.rect(0, 0, 20, 40), pigment.rect(10, 5, 50, 20)],
         p: p,
         seen: 0,
+        mixed: mixed,
     }
 }
 
@@ -72,6 +75,11 @@ fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknow
         3 => pigment.blit(mut t.b, a, 1, 1, t.s, all),
         4 => pigment.over(mut t.b, a, 1, 1, t.s, all, 99),
         5 => pigment.stamp(mut t.b, a, 1, 1, t.m, all, c),
+        20 => {
+            pigment.mix(mut t.mixed, t.b, c, pigment.rgb(t.seen % 256, 2, 3))
+            t.seen += 1
+            pigment.stamp_on(mut t.b, a, r, 1, 1, t.m, all, t.mixed)
+        },
         6 => pigment.shift(mut t.b, a, r, 1, 1),
         7 => pigment.cell(mut t.b, a, 2, 2, 65, t.f, c, c),
         8 => {
@@ -260,6 +268,7 @@ fn main() -> !int {
     pigment.end_bitmap(take t.b)
     pigment.end_bitmap(take t.s)
     pigment.end_mask(take t.m)
+    pigment.end_mixes(take t.mixed)
     pigment.end_font(take t.f)
     pigment.end_shapes(take t.k)
     pigment.end_renderer(take t.r)

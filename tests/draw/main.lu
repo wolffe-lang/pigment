@@ -14,7 +14,7 @@ const SW: int = 11
 
 const SH: int = 7
 
-const KINDS: int = 8
+const KINDS: int = 9
 
 const HIGH: int = 9223372036854775807
 
@@ -22,6 +22,7 @@ struct Set {
     dst: pigment.Bitmap,
     src: pigment.Bitmap,
     m: pigment.Mask,
+    mixed: pigment.Mixes,
     was: List[int],
     from: List[int],
     cov: List[int],
@@ -36,6 +37,9 @@ struct Call {
     r: pigment.Rect,
     thick: int,
     alpha: int,
+    // Where the paper goes, and its colour.
+    on: pigment.Rect,
+    under: pigment.Color,
     dx: int,
     dy: int,
     c: pigment.Color,
@@ -45,10 +49,12 @@ fn set(format: int, format_src: int) -> Set ! pigment.BitmapError {
     let d = pigment.bitmap(W, H, format)?
     let s = pigment.bitmap(SW, SH, format_src)?
     let m = pigment.mask(SW, SH)?
+    let mixed = pigment.mixes()?
     Set {
         dst: d,
         src: s,
         m: m,
+        mixed: mixed,
         was: List[int](),
         from: List[int](),
         cov: List[int](),
@@ -61,6 +67,7 @@ fn finish(take s: Set) {
     pigment.end_bitmap(take s.dst)
     pigment.end_bitmap(take s.src)
     pigment.end_mask(take s.m)
+    pigment.end_mixes(take s.mixed)
 }
 
 fn deal(mut s: Set, mut seed: int) {
@@ -91,6 +98,7 @@ fn name(kind: int) -> str {
         4 => "draw.over",
         5 => "draw.over_faded",
         6 => "draw.stamp",
+        7 => "draw.stamp_on",
         _ => "draw.shift",
     }
 }
@@ -104,6 +112,10 @@ fn act(mut s: Set, a: pigment.Area, c: Call) {
         4 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, 255),
         5 => pigment.over(mut s.dst, a, c.x, c.y, s.src, c.r, c.alpha),
         6 => pigment.stamp(mut s.dst, a, c.x, c.y, s.m, c.r, c.c),
+        7 => {
+            pigment.mix(mut s.mixed, s.dst, c.c, c.under)
+            pigment.stamp_on(mut s.dst, a, c.on, c.x, c.y, s.m, c.r, s.mixed)
+        },
         _ => pigment.shift(mut s.dst, a, c.r, c.dx, c.dy),
     }
 }
@@ -153,6 +165,18 @@ fn want(
         4 => reference.over(s.from[sy * SW + sx], was),
         5 => reference.over(reference.scaled(s.from[sy * SW + sx], c.alpha), was),
         6 => reference.over(reference.scaled(word, s.cov[sy * SW + sx]), was),
+        // The paper replaces what was there, wherever the mask is; then the ink goes over it.
+        7 => if hit(c.on, lx, ly) {
+            let seen = hit(c.r, sx, sy) && sx >= 0 && sx < SW && sy >= 0 && sy < SH
+            let k = if seen then s.cov[sy * SW + sx] else 0
+            let paper = pigment.word_of(c.under)
+            reference.over(
+                reference.scaled(word, k),
+                if s.opaque then reference.opaque(paper) else paper,
+            )
+        } else {
+            was
+        },
         _ => {
             let bx = x - c.dx
             let by = y - c.dy
@@ -202,7 +226,22 @@ fn call(kind: int, mut seed: int) -> Call {
     let c = pigment.rgba(red, 255 - red, red / 3, alpha)
     let dx = check.below(mut seed, 9) - 4
     let dy = check.below(mut seed, 7) - 3
-    Call { kind: kind, x: x, y: y, r: r, thick: thick, alpha: any, dx: dx, dy: dy, c: c }
+    let on = roomy(mut seed)
+    let deep = check.below(mut seed, 256)
+    let under = pigment.rgba(deep, deep / 2, 255 - deep, if deep % 3 == 0 then any else 255)
+    Call {
+        kind: kind,
+        x: x,
+        y: y,
+        r: r,
+        thick: thick,
+        alpha: any,
+        on: on,
+        under: under,
+        dx: dx,
+        dy: dy,
+        c: c,
+    }
 }
 
 // Compare the whole bitmap; answer how many pixels the call should change.
@@ -238,8 +277,9 @@ fn enough(mut r: check.Row, changed: int, calls: int) {
 fn generated(full: bool) -> int ! pigment.BitmapError {
     var bad: int = 0
     var seed: int = 20261225
-    let rounds = if full then 400 else 5
     for kind in 0..KINDS {
+        // Each call of kind 7 fills a table first, and the slower engines take only so many steps.
+        let rounds = if full then 400 else if kind == 7 then 2 else 5
         var r = check.row(name(kind))
         var changed: int = 0
         for pair in 0..4 {
@@ -296,6 +336,8 @@ fn edges(full: bool) -> int ! pigment.BitmapError {
                 r: r0,
                 thick: 2,
                 alpha: 99,
+                on: pigment.rect(px, py, SW, SH),
+                under: pigment.rgba(9, 80, 170, 220),
                 dx: px,
                 dy: py,
                 c: ink,
@@ -320,6 +362,7 @@ fn extremes() -> int ! pigment.BitmapError {
     let ink = pigment.rgb(1, 2, 3)
     let part = pigment.rect(0, 0, SW, SH)
     deal(mut s, mut seed)
+    pigment.mix(mut s.mixed, s.dst, ink, ink)
     let a = pigment.area(s.dst)
     for v in [low, low + 1, -HIGH / 2, HIGH / 2, HIGH - 1, HIGH] {
         // About as far the other way.
@@ -347,6 +390,8 @@ fn extremes() -> int ! pigment.BitmapError {
         pigment.blit(mut s.dst, a, v, 0, s.src, part)
         pigment.over(mut s.dst, a, 0, v, s.src, part, 200)
         pigment.stamp(mut s.dst, a, v, v, s.m, part, ink)
+        pigment.stamp_on(mut s.dst, a, pigment.rect(v, 0, W, H), v, 0, s.m, part, s.mixed)
+        pigment.stamp_on(mut s.dst, a, pigment.rect(0, v, W, H), 0, v, s.m, part, s.mixed)
         pigment.shift(mut s.dst, a, pigment.rect(0, 0, W, H), v, 0)
         pigment.shift(mut s.dst, a, pigment.rect(0, 0, W, H), 0, v)
         // A source part that starts far to the left of the source.

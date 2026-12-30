@@ -8,6 +8,9 @@ pixels is tested elsewhere; this asks whether it is still used and still fast. A
 somebody else uses too, so two times are compared, taken in turn in one program: whole cells, and the same
 cells cut to 7 of their 8 columns, which the general loop draws. A whole one may take at most 9 tenths as long:
 with its loop it took 0.5 to 0.7, and without 1.1 to 1.2, on the machine this was written on.
+
+Likewise a soft letter on a known paper: looked up in what was mixed once, and mixed anew over a paper that was filled first. Looked
+up it may take at most three quarters as long. By loops alone it took 0.39 on x86-64.
 """
 import argparse
 import re
@@ -22,6 +25,7 @@ from said import errors  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "speed"
 LIMIT = 0.9
+LOOKED = 0.75
 
 
 def main():
@@ -36,21 +40,24 @@ def main():
                          cwd=WORK, capture_output=True, text=True)
     if got.returncode != 0:
         raise SystemExit("FAIL speed: it does not build\n" + errors(got.stdout + got.stderr))
-    best = None
+    good = True
+    # A machine that is busy with something else may spoil one run, hardly three.
+    rows = {"cell": ("whole", "cut", LIMIT, None), "letter": ("looked", "mixed", LOOKED, None)}
     for _ in range(3):
-        # A machine that is busy with something else may spoil one run, hardly three.
         got = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=120)
-        m = re.match(r"whole (\d+) cut (\d+) pixel \d+$", got.stdout.strip())
+        m = re.match(r"whole (\d+) cut (\d+) pixel \d+\nmixed (\d+) looked (\d+) pixel \d+$", got.stdout.strip())
         if got.returncode != 0 or m is None:
             raise SystemExit(f"FAIL speed: the program ended with {got.returncode}: {got.stdout}{got.stderr}")
-        whole, cut = int(m[1]), int(m[2])
-        if best is None or whole / cut < best[0] / best[1]:
-            best = whole, cut
-        if whole <= LIMIT * cut:
+        for name, pair in (("cell", (int(m[1]), int(m[2]))), ("letter", (int(m[4]), int(m[3])))):
+            quick, slow, limit, best = rows[name]
+            if best is None or pair[0] / pair[1] < best[0] / best[1]:
+                rows[name] = quick, slow, limit, pair
+        if all(best[0] <= limit * best[1] for _, _, limit, best in rows.values()):
             break
-    whole, cut = best
-    good = whole <= LIMIT * cut
-    print("PASS" if good else "FAIL", f"speed.cell: {whole} ns whole, {cut} ns cut: {whole / cut:.2f}, wanted at most {LIMIT}")
+    for name, (quick, slow, limit, best) in rows.items():
+        fits = best[0] <= limit * best[1]
+        good = good and fits
+        print("PASS" if fits else "FAIL", f"speed.{name}: {best[0]} ns {quick}, {best[1]} ns {slow}: {best[0] / best[1]:.2f}, wanted at most {limit}")
     print("GREEN" if good else "RED", "speed")
     return 0 if good else 1
 

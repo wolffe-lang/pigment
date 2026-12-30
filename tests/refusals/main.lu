@@ -9,6 +9,7 @@ fn main() -> !int {
     var d = rows.pixels(16)?
     var s = rows.pixels(16)?
     var m = rows.coverage(16)?
+    let t = rows.pixels(256)?
     let bytes = [1 as byte, 2 as byte, 3 as byte, 4 as byte]
     let far: int = 4611686018427387904
     print("CASE {which}")
@@ -61,6 +62,18 @@ fn main() -> !int {
         "stamp.step" => rows.stamp(mut d, 10, -5, m, 0, 5, 5, 2, 0, 0),
         "stamp.across" => rows.stamp(mut d, 0, 5, m, 10, -5, 5, 2, 0, 0),
         "stamp.negative" => rows.stamp(mut d, 0, 5, m, 0, 5, 5, -1, 0, 0),
+        "mixes.short" => rows.mixes(mut d, 0, 0, 0),
+        "stamp_on.after" => rows.stamp_on(mut d, 1, 8, 8, 2, m, 0, 4, 0, 0, 4, 1, t),
+        "stamp_on.source" => rows.stamp_on(mut d, 0, 4, 4, 4, m, 1, 4, 0, 0, 4, 4, t),
+        "stamp_on.table" => rows.stamp_on(mut d, 0, 4, 4, 4, m, 0, 4, 0, 0, 4, 4, s),
+        "stamp_on.step" => rows.stamp_on(mut d, 8, -4, 4, 2, m, 0, 4, 0, 0, 4, 2, t),
+        "stamp_on.across" => rows.stamp_on(mut d, 0, 4, 4, 2, m, 8, -4, 0, 0, 4, 2, t),
+        "stamp_on.left" => rows.stamp_on(mut d, 4, 4, 4, 2, m, 0, 4, -1, 0, 4, 2, t),
+        "stamp_on.wide" => rows.stamp_on(mut d, 0, 4, 4, 2, m, 0, 4, 1, 0, 4, 2, t),
+        "stamp_on.top" => rows.stamp_on(mut d, 4, 4, 4, 2, m, 4, 4, 0, -1, 4, 2, t),
+        "stamp_on.tall" => rows.stamp_on(mut d, 0, 4, 4, 2, m, 0, 4, 0, 1, 4, 2, t),
+        "stamp_on.negative" => rows.stamp_on(mut d, 0, 4, 4, 2, m, 0, 4, 0, 0, 4, -1, t),
+        "stamp_on.none" => rows.stamp_on(mut d, 0, 4, 0, 4, m, 0, 4, 0, 0, 0, 0, t),
         "glyph.after" => rows.glyph(mut d, 1, 8, m, 0, 0, 8, 2, 0, 0),
         "glyph.font" => rows.glyph(mut d, 0, 4, m, 14, 0, 4, 3, 0, 0),
         "glyph.wide" => rows.glyph(mut d, 0, 9, m, 0, 0, 9, 1, 0, 0),
@@ -76,6 +89,7 @@ fn main() -> !int {
     print("SURVIVED {which}")
     rows.end_pixels(take d)
     rows.end_pixels(take s)
+    rows.end_pixels(take t)
     rows.end_coverage(take m)
     0
 }

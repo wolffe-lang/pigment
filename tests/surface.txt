@@ -23,6 +23,8 @@ fn over
 fn over_faded
 fn tint
 fn stamp
+fn mixes
+fn stamp_on
 fn glyph
 fn glyph_over
 struct File

@@ -285,6 +285,52 @@ fn trimmed() -> int ! pigment.BitmapError {
     check.close(r)
 }
 
+// One pixel on a paper, as the table that is there now draws it at this coverage.
+fn drawn(format: int, k: int, t: pigment.Mixes) -> int ! pigment.BitmapError {
+    var b = pigment.bitmap(1, 1, format)?
+    var m = pigment.mask(1, 1)?
+    let one = pigment.rect(0, 0, 1, 1)
+    pigment.cover(mut m, one, k)
+    pigment.stamp_on(mut b, pigment.area(b), one, 0, 0, m, one, t)
+    let p = pigment.pixel(b, 0, 0)
+    pigment.end_bitmap(take b)
+    pigment.end_mask(take m)
+    p
+}
+
+// What is in the table is what was asked for last, whichever of ink, paper and format is another.
+fn mixed() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.mixes")
+    var t = pigment.mixes()?
+    let clear = pigment.bitmap(1, 1, pigment.BGRA)?
+    let opaque = pigment.bitmap(1, 1, pigment.BGRX)?
+    let red = pigment.rgb(255, 0, 0)
+    let blue = pigment.rgb(0, 0, 255)
+    let faint = pigment.rgba(0, 0, 255, 0)
+    let half = pigment.rgba(0, 0, 255, 128)
+    check.same(mut r, if pigment.is_mixed(t, clear, faint, faint) then 1 else 0, 0, 0, 0)
+    check.same(mut r, if pigment.is_mixed(t, opaque, faint, faint) then 1 else 0, 0, 0, 1)
+    // Each differs from the one before in one thing.
+    pigment.mix(mut t, clear, red, blue)
+    check.same(mut r, drawn(pigment.BGRA, 0, t)?, 0xff0000ff, 1, 0)
+    check.same(mut r, drawn(pigment.BGRA, 255, t)?, 0xffff0000, 1, 255)
+    check.same(mut r, if pigment.is_mixed(t, clear, red, blue) then 1 else 0, 1, 1, 1)
+    check.same(mut r, if pigment.is_mixed(t, opaque, red, blue) then 1 else 0, 0, 1, 2)
+    pigment.mix(mut t, clear, red, half)
+    check.same(mut r, drawn(pigment.BGRA, 0, t)?, 0x80000080, 2, 0)
+    pigment.mix(mut t, opaque, red, half)
+    check.same(mut r, drawn(pigment.BGRX, 0, t)?, 0xff000080, 3, 0)
+    pigment.mix(mut t, opaque, blue, half)
+    check.same(mut r, drawn(pigment.BGRX, 255, t)?, 0xff0000ff, 4, 255)
+    check.same(mut r, if pigment.is_mixed(t, opaque, red, half) then 1 else 0, 0, 4, 1)
+    pigment.mix(mut t, opaque, blue, half)
+    check.same(mut r, drawn(pigment.BGRX, 0, t)?, 0xff000080, 5, 0)
+    pigment.end_mixes(take t)
+    pigment.end_bitmap(take clear)
+    pigment.end_bitmap(take opaque)
+    check.close(r)
+}
+
 fn main() -> !int {
     let one = sizes()
     let two = contents()?
@@ -292,6 +338,7 @@ fn main() -> !int {
     let four = covered()?
     let five = mapped()?
     let six = resized()? + resize_keeps()? + resize_refused()? + resize_apart()? + trimmed()?
+    let seven = mixed()?
     print("DONE bitmap")
-    if one + two + three + four + five + six == 0 then 0 else 1
+    if one + two + three + four + five + six + seven == 0 then 0 else 1
 }

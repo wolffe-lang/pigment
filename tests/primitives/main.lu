@@ -410,6 +410,79 @@ fn widths(full: bool) -> int ! {no_memory} {
     check.close(row)
 }
 
+// All that an ink can give on a paper.
+fn mixes() -> int ! {no_memory} {
+    var row = check.row("rows.mixes")
+    var seed: int = 256
+    var t = rows.pixels(258)?
+    for case in 0..40 {
+        rows.fill(mut t, 0, 258, 7)
+        let ink = check.word(mut seed)
+        let paper = check.word(mut seed)
+        let set = if case % 2 == 0 then 0 else OPAQUE
+        rows.mixes(mut t, ink as u32, paper as u32, set as u32)
+        for k in 0..256 {
+            let want = reference.over(reference.scaled(ink, k), paper) | set
+            check.same(mut row, rows.peek(t, k) as int, want, case, k)
+        }
+        check.same(mut row, rows.peek(t, 256) as int, 7, case, 256)
+    }
+    rows.end_pixels(take t)
+    check.close(row)
+}
+
+// Boxes of every width a cell may have and wider, with a letter as wide as the box or anywhere in it: each pixel, and what lies around them.
+fn stamped_on(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.stamp_on")
+    var seed: int = 1230
+    var t = rows.pixels(256)?
+    var table = List[int]()
+    for k in 0..256 {
+        let v = check.word(mut seed)
+        rows.put(mut t, k, v as u32)
+        (mut table).push(v)
+    }
+    for wide in 1..(if full then 41 else 11) {
+        for case in 0..(if full then 60 else 3) {
+            let high = 1 + check.below(mut seed, 5)
+            // Every third letter is as wide as its box.
+            let n = if case % 3 == 0 then wide else check.below(mut seed, wide + 1)
+            let h = check.below(mut seed, high + 1)
+            let left = check.below(mut seed, wide - n + 1)
+            let top = check.below(mut seed, high - h + 1)
+            let step = wide + check.below(mut seed, 3)
+            let across = n + check.below(mut seed, 3)
+            let from = check.below(mut seed, 3)
+            let size = 1 + step * (high - 1) + wide + 1
+            let bytes = from + (if n == 0 || h == 0 then 0 else across * (h - 1) + n)
+            var d = rows.pixels(size)?
+            var m = rows.coverage(bytes)?
+            var cov = List[int]()
+            for i in 0..size { rows.put(mut d, i, i as u32) }
+            for i in 0..bytes {
+                let v = check.below(mut seed, 256)
+                rows.put8(mut m, i, v)
+                (mut cov).push(v)
+            }
+            rows.stamp_on(mut d, 1, step, wide, high, m, from, across, left, top, n, h, t)
+            for i in 0..size {
+                var want = i
+                let x = (i + step - 1) % step
+                let y = (i + step - 1) / step - 1
+                if i > 0 && x < wide && y < high {
+                    let inside = x >= left && x < left + n && y >= top && y < top + h
+                    want = table[if inside then cov[from + (y - top) * across + x - left] else 0]
+                }
+                check.same(mut row, rows.peek(d, i) as int, want, wide * 100 + case, i)
+            }
+            rows.end_pixels(take d)
+            rows.end_coverage(take m)
+        }
+    }
+    rows.end_pixels(take t)
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var b = bench(20261225)?
@@ -434,6 +507,8 @@ fn main() -> !int {
     bad += whole(full)?
     bad += stamped(full)?
     bad += widths(full)?
+    bad += mixes()?
+    bad += stamped_on(full)?
     rows.end_pixels(take b.d)
     rows.end_pixels(take b.s)
     rows.end_coverage(take b.m)

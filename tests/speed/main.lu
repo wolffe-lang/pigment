@@ -1,6 +1,7 @@
 //! How long a screen of characters takes: whole cells, and the same cells cut
 //! to 7 of their 8 columns, which only the general loop can draw. The two are
-//! timed in turn, and the best of each is printed, in nanoseconds a cell.
+//! timed in turn, and the best of each is printed, in nanoseconds a cell. Then
+//! the same for soft letters on a paper: mixed pixel by pixel, and looked up.
 
 use pigment
 
@@ -17,6 +18,28 @@ fn screen(mut b: pigment.Bitmap, f: pigment.Font, across: int, turn: int) {
             let here = pigment.inside(all, pigment.rect(column * 8, row * 16, across, 16))
             let letter = 33 + (row + column + turn) % 90
             pigment.cell(mut b, here, 0, 0, letter, f, ink, paper)
+        }
+    }
+}
+
+const TALL: int = 18
+
+// A screen of cells of 8 by 18 with a soft letter in each, the paper filled first or both at once.
+fn letters(mut b: pigment.Bitmap, m: pigment.Mask, mut t: pigment.Mixes, looks: bool, turn: int) {
+    let ink = pigment.rgb(208, 208, 208)
+    let paper = pigment.rgb(16, 20, 24)
+    let all = pigment.area(b)
+    for row in 0..H / TALL {
+        for column in 0..W / 8 {
+            let part = pigment.rect((row + column + turn) % 90 * 8, 0, 8, TALL)
+            let to = pigment.rect(column * 8, row * TALL, 8, TALL)
+            if looks {
+                pigment.mix(mut t, b, ink, paper)
+                pigment.stamp_on(mut b, all, to, to.x, to.y, m, part, t)
+            } else {
+                pigment.fill(mut b, all, to, paper)
+                pigment.stamp(mut b, all, to.x, to.y, m, part, ink)
+            }
         }
     }
 }
@@ -42,6 +65,32 @@ fn main() -> !int {
         }
     }
     print("whole {whole / cells} cut {cut / cells} pixel {pigment.pixel(b, 9, 9)}")
+    // Shapes with soft edges: what a letter's rows look like, but for its form.
+    var m = pigment.mask(720, TALL)?
+    for i in 0..720 * TALL {
+        let k = i * 7919 % 251
+        pigment.cover(
+            mut m,
+            pigment.rect(i % 720, i / 720, 1, 1),
+            if k > 200 then 255 else if k > 120 then k else 0,
+        )
+    }
+    var t = pigment.mixes()?
+    var mixed: int = 0
+    var looked: int = 0
+    for turn in 0..24 {
+        let start = os_clock_ns()
+        letters(mut b, m, mut t, false, turn)
+        let middle = os_clock_ns()
+        letters(mut b, m, mut t, true, turn)
+        let end = os_clock_ns()
+        if turn == 1 || turn > 1 && middle - start < mixed { mixed = middle - start }
+        if turn == 1 || turn > 1 && end - middle < looked { looked = end - middle }
+    }
+    let soft = W / 8 * (H / TALL)
+    print("mixed {mixed / soft} looked {looked / soft} pixel {pigment.pixel(b, 9, 9)}")
+    pigment.end_mixes(take t)
+    pigment.end_mask(take m)
     pigment.end_bitmap(take b)
     pigment.end_font(take f)
     0
