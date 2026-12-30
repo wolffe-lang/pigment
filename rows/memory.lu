@@ -34,7 +34,8 @@ fn zeroed(bytes: int) -> u64 {
 }
 
 fn free(base: u64) {
-    // # Safety: only the two `end` functions call this, once a block (3).
+    // # Safety: a block is ended once, by an `end` function or where another
+    // takes its place and its name is overwritten (3).
     unsafe {
         c.free(base as *u8)
     }
@@ -54,21 +55,34 @@ pub(pkg) fn held(m: Pixels) -> int {
 }
 
 /// The block gets another length. What its pixels are then is not said: they
-/// are earlier ones of this block, or zero.
+/// are earlier ones of this block, or zero. Where new memory is needed it is
+/// for a quarter more, if there is that much: a picture that grows a little
+/// with every frame would else ask in every frame.
 pub(pkg) fn resize(mut m: Pixels, n: int) -> () ! {no_memory} {
     assert(n >= 0)
-    let base = zeroed(n * 4)
-    if base == 0 then return no_memory
-    free(m.base)
-    m.base = base
+    if n > m.room {
+        var room = n + n / 4
+        var base = zeroed(room * 4)
+        if base == 0 {
+            room = n
+            base = zeroed(n * 4)
+        }
+        if base == 0 then return no_memory
+        free(m.base)
+        m.base = base
+        m.room = room
+    }
     m.len = n
-    m.room = n
 }
 
 /// Memory for exactly the pixels it has, which stay.
-#[allow(w1002)]
 pub(pkg) fn trim(mut m: Pixels) -> () ! {no_memory} {
-    if m.room < m.len then return no_memory
+    if m.room == m.len then return
+    var less = pixels(m.len)?
+    blit(mut less, 0, m, 0, m.len, 0)
+    free(m.base)
+    m.base = less.base
+    m.room = m.len
 }
 
 /// n bytes of zero coverage.
