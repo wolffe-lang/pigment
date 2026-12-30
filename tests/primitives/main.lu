@@ -370,6 +370,46 @@ fn stamped(full: bool) -> int ! {no_memory} {
     check.close(row)
 }
 
+// Every width a letter may have, and wider: each pixel of three rows, and what lies around them.
+fn widths(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.stamp_widths")
+    var seed: int = 1229
+    for n in 1..(if full then 41 else 10) {
+        for case in 0..(if full then 40 else 2) {
+            let step = n + 2
+            var d = rows.pixels(3 * step)?
+            var m = rows.coverage(3 * n)?
+            var was = List[int]()
+            var cov = List[int]()
+            for i in 0..3 * step {
+                let v = check.word(mut seed)
+                rows.put(mut d, i, v as u32)
+                (mut was).push(v)
+            }
+            for i in 0..3 * n {
+                let v = check.below(mut seed, 256)
+                rows.put8(mut m, i, v)
+                (mut cov).push(v)
+            }
+            let ink = check.word(mut seed)
+            let set = if case % 2 == 0 then 0 else OPAQUE
+            rows.stamp(mut d, 1, step, m, 0, n, n, 3, ink as u32, set as u32)
+            for i in 0..3 * step {
+                var want = was[i]
+                let x = i % step - 1
+                if x >= 0 && x < n {
+                    let c = cov[i / step * n + x]
+                    want = reference.over(reference.scaled(ink, c), want) | set
+                }
+                check.same(mut row, rows.peek(d, i) as int, want, n, i)
+            }
+            rows.end_pixels(take d)
+            rows.end_coverage(take m)
+        }
+    }
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     var b = bench(20261225)?
@@ -393,6 +433,7 @@ fn main() -> !int {
     bad += invalid(mut b)
     bad += whole(full)?
     bad += stamped(full)?
+    bad += widths(full)?
     rows.end_pixels(take b.d)
     rows.end_pixels(take b.s)
     rows.end_coverage(take b.m)
