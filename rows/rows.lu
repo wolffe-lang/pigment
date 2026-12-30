@@ -200,6 +200,11 @@ fn blended(s: wrapping[u32], d: wrapping[u32]) -> wrapping[u32] {
     s + scaled(d, 255 - (s >> 24))
 }
 
+// A pixel after a colour was put through coverage onto it.
+fn inked(p: wrapping[u32], k: u8, d: u32) -> u32 {
+    blended(scaled(p, k as wrapping[u32]), d as wrapping[u32]) as u32
+}
+
 /// Source over destination. `set_s` is or-ed into each source pixel before,
 /// `set_d` into each result after: 0xff000000 where that side is opaque.
 #[allow(w1002)]
@@ -323,12 +328,42 @@ pub(pkg) fn stamp(
     // # Safety: from the first pixel of the first row to the last of the last,
     // both ranges are checked (1) and share nothing (2).
     unsafe {
+        // Most letters are 5 to 7 pixels wide. Such a row is two groups of four that share some pixels. All eight are
+        // worked out before any is written, so a shared one is written twice with the same, and none is left over to be
+        // done by itself.
+        let shares = n > 4 && n < 8
+        var row = da
+        var bits = ma
         for y in 0..h {
-            let dst = (da + (y * step * 4) as u64) as *u32
-            let cov = (ma + (y * across) as u64) as *u8
-            for i in 0..n {
-                let q = scaled(p, cov[i] as wrapping[u32])
-                dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+            let dst = row as *u32
+            let cov = bits as *u8
+            if shares {
+                let z = n - 4
+                let a0 = inked(p, cov[0], dst[0]) | set_d
+                let a1 = inked(p, cov[1], dst[1]) | set_d
+                let a2 = inked(p, cov[2], dst[2]) | set_d
+                let a3 = inked(p, cov[3], dst[3]) | set_d
+                let z0 = inked(p, cov[z], dst[z]) | set_d
+                let z1 = inked(p, cov[z + 1], dst[z + 1]) | set_d
+                let z2 = inked(p, cov[z + 2], dst[z + 2]) | set_d
+                let z3 = inked(p, cov[z + 3], dst[z + 3]) | set_d
+                dst[0] = a0
+                dst[1] = a1
+                dst[2] = a2
+                dst[3] = a3
+                dst[z] = z0
+                dst[z + 1] = z1
+                dst[z + 2] = z2
+                dst[z + 3] = z3
+            } else {
+                for i in 0..n {
+                    let q = scaled(p, cov[i] as wrapping[u32])
+                    dst[i] = blended(q, dst[i] as wrapping[u32]) as u32 | set_d
+                }
+            }
+            if y + 1 < h {
+                row += (step * 4) as u64
+                bits += across as u64
             }
         }
     }

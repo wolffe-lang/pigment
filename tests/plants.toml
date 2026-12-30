@@ -886,8 +886,22 @@ red = ["path.steps"]
 name = "stamp every row from the first row's coverage"
 file = "rows/rows.lu"
 within = "fn stamp("
-edits = [["(ma + (y * across) as u64)", "ma"]]
+edits = [["bits += across as u64", "bits += 0 as u64"]]
 red = ["rows.stamp_rows", "draw.stamp"]
+
+[[plant]]
+name = "write a pixel that two groups share before it is read"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [["let z0 = inked(p, cov[z], dst[z]) | set_d", "dst[z] = inked(p, cov[z], dst[z]) | set_d\n                let z0 = inked(p, cov[z], dst[z]) | set_d"]]
+red = ["rows.stamp_widths", "rows.stamp_rows"]
+
+[[plant]]
+name = "leave out the end of a letter of 5 to 7 pixels"
+file = "rows/rows.lu"
+within = "fn stamp("
+edits = [["let z = n - 4", "let z = 0"]]
+red = ["rows.stamp_widths", "rows.stamp_rows"]
 
 [[plant]]
 name = "check only the first row of a stamp"
