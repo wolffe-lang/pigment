@@ -36,19 +36,15 @@ def main():
                          cwd=WORK, capture_output=True, text=True)
     if got.returncode != 0:
         raise SystemExit("FAIL speed: it does not build\n" + errors(got.stdout + got.stderr))
-    best = None
+    runs = []
     for _ in range(3):
-        # A machine that is busy with something else may spoil one run, hardly three.
+        # A machine that is busy with something else may spoil one run either way, hardly two: the middle one counts.
         got = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=120)
         m = re.match(r"whole (\d+) cut (\d+) pixel \d+$", got.stdout.strip())
         if got.returncode != 0 or m is None:
             raise SystemExit(f"FAIL speed: the program ended with {got.returncode}: {got.stdout}{got.stderr}")
-        whole, cut = int(m[1]), int(m[2])
-        if best is None or whole / cut < best[0] / best[1]:
-            best = whole, cut
-        if whole <= LIMIT * cut:
-            break
-    whole, cut = best
+        runs.append((int(m[1]) / int(m[2]), int(m[1]), int(m[2])))
+    _, whole, cut = sorted(runs)[1]
     good = whole <= LIMIT * cut
     print("PASS" if good else "FAIL", f"speed.cell: {whole} ns whole, {cut} ns cut: {whole / cut:.2f}, wanted at most {LIMIT}")
     print("GREEN" if good else "RED", "speed")
