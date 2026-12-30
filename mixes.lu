@@ -68,3 +68,22 @@ pub fn stamp_on(mut dst: Bitmap, a: Area, r: Rect, x: int, y: int, m: Mask, part
         t.px,
     )
 }
+
+/// What `stamp` of the ink through `part` of the mask leaves, where the paper
+/// is there already: a `fill` with it, and nothing drawn since. What is there is
+/// not looked at, so that on anything else the letter stands in a box of paper.
+pub fn stamp_mixed(mut dst: Bitmap, a: Area, x: int, y: int, m: Mask, part: Rect, t: Mixes) {
+    assert(t.top == top_byte(dst) as int)
+    let f = fit(a, x, y, part, m.w, m.h)
+    rows.stamp_mixed(
+        mut dst.px,
+        f.top * dst.w + f.left,
+        dst.w,
+        m.cov,
+        f.y * m.w + f.x,
+        m.w,
+        f.w,
+        f.h,
+        t.px,
+    )
+}

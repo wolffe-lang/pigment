@@ -440,6 +440,81 @@ pub(pkg) fn stamp_on(
     }
 }
 
+// Four pixels from the table `mix`, for four bytes of coverage.
+#[allow(w1002)]
+fn four(to: u64, bits: u64, mix: u64) {
+    // # Safety: `stamp_mixed`, which alone calls this, checked four pixels, four
+    // bytes and the whole table (1). A byte of coverage is below 256.
+    unsafe {
+        let dst = to as *u32
+        let cov = bits as *u8
+        let table = mix as *u32
+        dst[0] = table[cov[0] as int]
+        dst[1] = table[cov[1] as int]
+        dst[2] = table[cov[2] as int]
+        dst[3] = table[cov[3] as int]
+    }
+}
+
+/// Store what the table `t` has for each coverage of a mask of n by h, in as many
+/// pixels. Rows are apart as in `stamp`.
+#[allow(w1002)]
+pub(pkg) fn stamp_mixed(
+    mut d: Pixels,
+    at: int,
+    step: int,
+    m: Coverage,
+    from: int,
+    across: int,
+    n: int,
+    h: int,
+    t: Pixels,
+) {
+    assert(n >= 0 && h >= 0 && step >= n && across >= n)
+    if n == 0 || h == 0 then return
+    let pixels = (h - 1) * step + n
+    let bytes = (h - 1) * across + n
+    let da = pixels_at(d, at, pixels)
+    let ma = coverage_at(m, from, bytes)
+    let ta = pixels_at(t, 0, 256)
+    apart(da, pixels * 4, ma, bytes)
+    apart(da, pixels * 4, ta, 1024)
+    // The last group of four in a row ends with the row, and may share pixels with the
+    // one before it, which then has written the same there.
+    let last = if n < 4 then 0 else n - 4
+    let far = (last * 4) as u64
+    let on = last as u64
+    // # Safety: from the first pixel of the first row to the last of the last,
+    // all three are checked (1), and what is written shares nothing with the
+    // others (2). A byte of coverage is below 256.
+    unsafe {
+        let mix = ta as *u32
+        var row = da
+        var bits = ma
+        for y in 0..h {
+            if n < 4 {
+                let dst = row as *u32
+                let cov = bits as *u8
+                for x in 0..n { dst[x] = mix[cov[x] as int] }
+            } else {
+                if last > 0 { four(row, bits, ta) }
+                if last > 4 {
+                    var x: int = 4
+                    while x < last {
+                        four(row + (x * 4) as u64, bits + x as u64, ta)
+                        x += 4
+                    }
+                }
+                four(row + far, bits + on, ta)
+            }
+            if y + 1 < h {
+                row += (step * 4) as u64
+                bits += across as u64
+            }
+        }
+    }
+}
+
 // The pixels a glyph lands on and the bytes it is made of, once both are known
 // to exist (1): their addresses.
 fn glyph_at(d: Pixels, at: int, step: int, f: Coverage, from: int, left: int, n: int, h: int) -> (
