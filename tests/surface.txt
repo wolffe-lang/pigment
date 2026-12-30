@@ -25,6 +25,8 @@ fn tint
 fn stamp
 fn mixes
 fn stamp_on
+fn fill_box
+fn stamp_mixed
 fn glyph
 fn glyph_over
 struct File

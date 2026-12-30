@@ -431,6 +431,75 @@ fn mixes() -> int ! {no_memory} {
     check.close(row)
 }
 
+// Rectangles of one colour, in blocks that end where the last row ends. What lies between the rows stays.
+fn boxes(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.fill_box")
+    var seed: int = 1231
+    for case in 0..(if full then 2000 else 30) {
+        let n = check.below(mut seed, 40)
+        let h = check.below(mut seed, 6)
+        let step = n + check.below(mut seed, 4)
+        let at = check.below(mut seed, 3)
+        let size = at + (if n == 0 || h == 0 then 0 else step * (h - 1) + n)
+        var d = rows.pixels(size)?
+        for i in 0..size { rows.put(mut d, i, i as u32) }
+        rows.fill_box(mut d, at, step, n, h, 0x7edcba98 as u32)
+        for i in 0..size {
+            let inside = i >= at && (i - at) % step < n
+            check.same(mut row, rows.peek(d, i) as int, if inside then 0x7edcba98 else i, case, i)
+        }
+        rows.end_pixels(take d)
+    }
+    check.close(row)
+}
+
+// Letters of every width out of a table, on what their paper left: each pixel of up to five rows, and what lies around them.
+fn stamped_mixed(full: bool) -> int ! {no_memory} {
+    var row = check.row("rows.stamp_mixed")
+    var seed: int = 1232
+    var t = rows.pixels(256)?
+    var table = List[int]()
+    for k in 0..256 {
+        let v = check.word(mut seed)
+        rows.put(mut t, k, v as u32)
+        (mut table).push(v)
+    }
+    for n in 0..(if full then 41 else 14) {
+        for case in 0..(if full then 40 else 2) {
+            let h = check.below(mut seed, 6)
+            let step = n + 1 + check.below(mut seed, 3)
+            let across = n + check.below(mut seed, 3)
+            let from = check.below(mut seed, 3)
+            let none = n == 0 || h == 0
+            let size = 1 + (if none then 0 else step * (h - 1) + n)
+            let bytes = from + (if none then 0 else across * (h - 1) + n)
+            var d = rows.pixels(size)?
+            var m = rows.coverage(bytes)?
+            var cov = List[int]()
+            for i in 0..size { rows.put(mut d, i, i as u32) }
+            for i in 0..bytes {
+                let v = check.below(mut seed, 256)
+                rows.put8(mut m, i, v)
+                (mut cov).push(v)
+            }
+            rows.stamp_mixed(mut d, 1, step, m, from, across, n, h, t)
+            for i in 0..size {
+                let x = (i + step - 1) % step
+                let want = if i > 0 && x < n {
+                    table[cov[from + (i - 1) / step * across + x]]
+                } else {
+                    i
+                }
+                check.same(mut row, rows.peek(d, i) as int, want, n * 100 + case, i)
+            }
+            rows.end_pixels(take d)
+            rows.end_coverage(take m)
+        }
+    }
+    rows.end_pixels(take t)
+    check.close(row)
+}
+
 // Boxes of every width a cell may have and wider, with a letter as wide as the box or anywhere in it: each pixel, and what lies around them.
 fn stamped_on(full: bool) -> int ! {no_memory} {
     var row = check.row("rows.stamp_on")
@@ -509,6 +578,8 @@ fn main() -> !int {
     bad += widths(full)?
     bad += mixes()?
     bad += stamped_on(full)?
+    bad += boxes(full)?
+    bad += stamped_mixed(full)?
     rows.end_pixels(take b.d)
     rows.end_pixels(take b.s)
     rows.end_coverage(take b.m)

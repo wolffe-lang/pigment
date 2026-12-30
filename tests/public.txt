@@ -42,6 +42,7 @@ fn blit
 fn over
 fn stamp
 fn stamp_on
+fn stamp_mixed
 fn shift
 struct Shared
 struct Layout

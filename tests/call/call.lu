@@ -14,7 +14,7 @@ pub const SW: int = 11
 
 pub const SH: int = 7
 
-pub const KINDS: int = 9
+pub const KINDS: int = 10
 
 pub struct Set {
     pub dst: pigment.Bitmap,
@@ -100,6 +100,13 @@ pub fn act(mut s: Set, a: pigment.Area, c: Call) {
             pigment.mix(mut s.mixed, s.dst, c.c, c.under)
             pigment.stamp_on(mut s.dst, a, c.on, c.x, c.y, s.m, c.r, s.mixed)
         },
+        8 => {
+            // The same in two steps, for letters whose papers are laid together.
+            let on = pigment.clipped(a, c.on)
+            pigment.fill(mut s.dst, on, c.on, c.under)
+            pigment.mix(mut s.mixed, s.dst, c.c, c.under)
+            pigment.stamp_mixed(mut s.dst, on, c.x, c.y, s.m, c.r, s.mixed)
+        },
         _ => pigment.shift(mut s.dst, a, c.r, c.dx, c.dy),
     }
 }
@@ -150,7 +157,7 @@ fn want(
         5 => reference.over(reference.scaled(s.from[sy * SW + sx], c.alpha), was),
         6 => reference.over(reference.scaled(word, s.cov[sy * SW + sx]), was),
         // The paper replaces what was there, wherever the mask is; then the ink goes over it.
-        7 => if hit(c.on, lx, ly) {
+        7 | 8 => if hit(c.on, lx, ly) {
             let seen = hit(c.r, sx, sy) && sx >= 0 && sx < SW && sy >= 0 && sy < SH
             let k = if seen then s.cov[sy * SW + sx] else 0
             let paper = pigment.word_of(c.under)

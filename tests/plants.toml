@@ -1406,3 +1406,59 @@ within = "pub fn is_mixed("
 gate = "speed"
 edits = [["t.top == top_byte(b) as int", "t.top == 5"]]
 red = ["speed.letter:"]
+
+[[plant]]
+name = "check only the first row of a filled box"
+file = "rows/rows.lu"
+within = "fn fill_box("
+edits = [["pixels_at(d, at, (h - 1) * step + n)", "pixels_at(d, at, n)"]]
+red = ["fill_box.after"]
+
+[[plant]]
+name = "fill between the rows of a box"
+file = "rows/rows.lu"
+within = "fn fill_box("
+edits = [["row += (step * 4) as u64", "row += (n * 4) as u64"]]
+red = ["rows.fill_box", "draw.fill"]
+
+[[plant]]
+name = "let the rows of a box go backwards"
+file = "rows/rows.lu"
+within = "fn fill_box("
+edits = [[" && step >= n", ""]]
+red = ["fill_box.step"]
+
+[[plant]]
+name = "leave the end of a looked-up letter as paper"
+file = "rows/rows.lu"
+within = "fn stamp_mixed("
+edits = [["                four(row + far, bits + on, ta)\n", ""]]
+red = ["rows.stamp_mixed", "draw.stamp_mixed"]
+
+[[plant]]
+name = "leave the middle of a wide looked-up letter as paper"
+file = "rows/rows.lu"
+within = "fn stamp_mixed("
+edits = [["while x < last", "while x < 4"]]
+red = ["rows.stamp_mixed", "draw.stamp_mixed"]
+
+[[plant]]
+name = "look all rows of a letter up in its first"
+file = "rows/rows.lu"
+within = "fn stamp_mixed("
+edits = [["bits += across as u64", "bits += 0 as u64"]]
+red = ["rows.stamp_mixed", "draw.stamp_mixed"]
+
+[[plant]]
+name = "look a letter up in a table that is too short"
+file = "rows/rows.lu"
+within = "fn stamp_mixed("
+edits = [["pixels_at(t, 0, 256)", "pixels_at(t, 0, 1)"]]
+red = ["stamp_mixed.table"]
+
+[[plant]]
+name = "stamp with colours that nobody mixed"
+file = "mixes.lu"
+within = "pub fn stamp_mixed("
+edits = [["    assert(t.top == top_byte(dst) as int)\n", ""]]
+red = ["stamp_mixed.not_mixed", "stamp_mixed.other_format"]

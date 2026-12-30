@@ -79,6 +79,7 @@ fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknow
             pigment.mix(mut t.mixed, t.b, c, pigment.rgb(t.seen % 256, 2, 3))
             t.seen += 1
             pigment.stamp_on(mut t.b, a, r, 1, 1, t.m, all, t.mixed)
+            pigment.stamp_mixed(mut t.b, a, 1, 1, t.m, all, t.mixed)
         },
         6 => pigment.shift(mut t.b, a, r, 1, 1),
         7 => pigment.cell(mut t.b, a, 2, 2, 65, t.f, c, c),

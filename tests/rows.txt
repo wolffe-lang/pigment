@@ -20,6 +20,8 @@ rows.stamp_rows
 rows.stamp_widths
 rows.mixes
 rows.stamp_on
+rows.fill_box
+rows.stamp_mixed
 rows.glyph
 rows.glyph_over
 rows.fill8
@@ -50,6 +52,7 @@ draw.over
 draw.over_faded
 draw.stamp
 draw.stamp_on
+draw.stamp_mixed
 draw.shift
 draw.extremes
 draw.transparent

@@ -16,6 +16,7 @@ fn name(kind: int) -> str {
         5 => "draw.over_faded",
         6 => "draw.stamp",
         7 => "draw.stamp_on",
+        8 => "draw.stamp_mixed",
         _ => "draw.shift",
     }
 }
@@ -160,6 +161,7 @@ fn extremes() -> int ! pigment.BitmapError {
         pigment.stamp(mut s.dst, a, v, v, s.m, part, ink)
         pigment.stamp_on(mut s.dst, a, pigment.rect(v, 0, call.W, call.H), v, 0, s.m, part, s.mixed)
         pigment.stamp_on(mut s.dst, a, pigment.rect(0, v, call.W, call.H), 0, v, s.m, part, s.mixed)
+        pigment.stamp_mixed(mut s.dst, a, v, v, s.m, part, s.mixed)
         pigment.shift(mut s.dst, a, pigment.rect(0, 0, call.W, call.H), v, 0)
         pigment.shift(mut s.dst, a, pigment.rect(0, 0, call.W, call.H), 0, v)
         // A source part that starts far to the left of the source.

@@ -109,6 +109,19 @@ fn main() -> !int {
             pigment.stamp_on(mut b, a, r, 0, 0, m, r, t)
             pigment.end_mixes(take t)
         },
+        "stamp_mixed.not_mixed" => {
+            let t = pigment.mixes()?
+            pigment.stamp_mixed(mut b, a, 0, 0, m, r, t)
+            pigment.end_mixes(take t)
+        },
+        "stamp_mixed.other_format" => {
+            var t = pigment.mixes()?
+            let x = pigment.bitmap(4, 4, pigment.BGRX)?
+            pigment.mix(mut t, x, pigment.rgb(1, 2, 3), pigment.rgb(4, 5, 6))
+            pigment.stamp_mixed(mut b, a, 0, 0, m, r, t)
+            pigment.end_mixes(take t)
+            pigment.end_bitmap(take x)
+        },
         "stamp_on.other_format" => {
             var t = pigment.mixes()?
             let x = pigment.bitmap(4, 4, pigment.BGRX)?
