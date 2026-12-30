@@ -1265,3 +1265,52 @@ within = "def faults("
 gate = "set"
 edits = [["SMALL_WORK if small else BIG_WORK", "(10 ** 9, 16) if small else BIG_WORK"]]
 red = ["just under 200000"]
+
+[[plant]]
+name = "keep the old width in a resized bitmap"
+file = "bitmap.lu"
+within = "pub fn resize("
+edits = [["    b.w = w\n", ""]]
+red = ["bitmap.resize"]
+
+[[plant]]
+name = "change the size although it is refused"
+file = "bitmap.lu"
+within = "pub fn resize("
+edits = [["    if !fits(w, h) then return bad_size\n", "    if !fits(w, h) {\n        b.h = h\n        return bad_size\n    }\n"]]
+red = ["bitmap.resize_refused"]
+
+[[plant]]
+name = "ask for memory at every new size"
+file = "rows/memory.lu"
+within = "fn resize("
+edits = [["if n > m.room {", "if n != m.len {"]]
+red = ["bitmap.resize_keeps"]
+
+[[plant]]
+name = "ask for exactly as much as a larger size needs"
+file = "rows/memory.lu"
+within = "fn resize("
+edits = [["n + n / 4", "n"]]
+red = ["bitmap.resize_keeps", "bitmap.trim"]
+
+[[plant]]
+name = "never use the memory that is there again"
+file = "rows/memory.lu"
+within = "fn resize("
+edits = [["        m.room = room\n", "        m.room = m.len\n"]]
+red = ["bitmap.resize_keeps"]
+
+[[plant]]
+name = "lose the last pixel when memory is given back"
+file = "rows/memory.lu"
+within = "fn trim("
+edits = [["m, 0, m.len, 0)", "m, 0, m.len - 1, 0)"]]
+red = ["bitmap.trim", "bitmap.resize_apart"]
+
+[[plant]]
+name = "give no memory back"
+file = "rows/memory.lu"
+within = "fn trim("
+edits = [["    if m.room == m.len then return\n", "    if m.room >= m.len then return\n"]]
+red = ["bitmap.trim"]
