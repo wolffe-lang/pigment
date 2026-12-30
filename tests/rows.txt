@@ -34,6 +34,11 @@ bitmap.contents
 bitmap.clone
 bitmap.mask
 bitmap.map_coverage
+bitmap.resize
+bitmap.resize_keeps
+bitmap.resize_refused
+bitmap.resize_apart
+bitmap.trim
 draw.fill
 draw.tint
 draw.outline
@@ -61,6 +66,7 @@ compose.frames
 compose.numbers
 compose.skips
 compose.extremes
+compose.resized
 shared.image
 text.has_glyph
 text.bold_cut

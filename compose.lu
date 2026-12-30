@@ -32,6 +32,12 @@ struct Image {
 /// The renderer has no picture of this number, or no longer.
 pub error ImageError = {unknown_image}
 
+/// Why a picture did not get another size.
+pub error ResizeImageError = {unknown_image, bad_size, bad_format, no_memory}
+
+/// Why a picture did not give memory back.
+pub error TrimImageError = {unknown_image, no_memory}
+
 /// What fetching into a picture can meet.
 pub error FetchImageError = {unknown_image, outside, short, io}
 
@@ -148,6 +154,21 @@ pub fn take_image(mut r: Renderer, image: int) -> Bitmap ! ImageError {
     let i = find(r, image)
     if i < 0 || r.images[i].solid then return unknown_image
     take_out(mut r, i)
+}
+
+/// `resize` a picture. Its number stays. One colour has no size:
+/// `unknown_image`.
+pub fn resize_image(mut r: Renderer, image: int, w: int, h: int) -> () ! ResizeImageError {
+    let i = find(r, image)
+    if i < 0 || r.images[i].solid then return unknown_image
+    resize(mut r.images[i].b, w, h)?
+}
+
+/// `trim` a picture.
+pub fn trim_image(mut r: Renderer, image: int) -> () ! TrimImageError {
+    let i = find(r, image)
+    if i < 0 || r.images[i].solid then return unknown_image
+    trim(mut r.images[i].b)?
 }
 
 /// End a picture.

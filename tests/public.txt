@@ -15,6 +15,8 @@ struct Bitmap
 struct Mask
 fn bitmap
 fn end_bitmap
+fn resize
+fn trim
 fn clone
 fn width
 fn height
@@ -53,6 +55,8 @@ const CELL_W
 const CELL_H
 struct Renderer
 error ImageError
+error ResizeImageError
+error TrimImageError
 error FetchImageError
 struct Layer
 fn renderer
@@ -61,6 +65,8 @@ fn add_image
 fn solid
 fn take_image
 fn drop_image
+fn resize_image
+fn trim_image
 fn changed
 fn fetch_image
 fn layer

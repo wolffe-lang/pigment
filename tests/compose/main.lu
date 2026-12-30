@@ -542,6 +542,70 @@ fn extremes() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
     check.close(row)
 }
 
+// A picture that changed its size many times, then written, is drawn as one
+// that was made in that size.
+fn resized() -> int ! {no_memory, bad_size, bad_format, unknown_image} {
+    var row = check.row("compose.resized")
+    var seed: int = 77
+    var r = pigment.renderer_of(64, 20)?
+    let first = pigment.bitmap(5, 5, pigment.BGRX)?
+    var id = pigment.add_image(mut r, take first)
+    let flat = pigment.solid(mut r, pigment.rgb(1, 2, 3))?
+    pigment.resize_image(mut r, flat, 3, 3) else |e| match e {
+        unknown_image => { check.same(mut row, 1, 1, 0, 0) },
+        _ => { check.same(mut row, 0, 1, 0, 0) },
+    }
+    var out = pigment.bitmap(W, H, pigment.BGRX)?
+    var want = pigment.bitmap(W, H, pigment.BGRX)?
+    for n in 0..40 {
+        let w = 1 + check.below(mut seed, W)
+        let h = 1 + check.below(mut seed, H)
+        pigment.resize_image(mut r, id, w, h)?
+        if n % 5 == 4 { pigment.trim_image(mut r, id)? }
+        var mine = pigment.take_image(mut r, id)?
+        var other = pigment.bitmap(w, h, pigment.BGRX)?
+        for i in 0..w * h {
+            let p = check.word(mut seed)
+            pigment.poke(mut mine, i % w, i / w, p)
+            pigment.poke(mut other, i % w, i / w, p)
+        }
+        id = pigment.add_image(mut r, take mine)
+        let made = pigment.add_image(mut r, take other)
+        let all = [pigment.rect(0, 0, W, H)]
+        let part = pigment.rect(0, 0, w, h)
+        pigment.compose(
+            mut r,
+            mut out,
+            pigment.rgb(9, 9, 9),
+            [pigment.layer(id, part, 2, 1)],
+            all,
+            1,
+        )?
+        pigment.compose(
+            mut r,
+            mut want,
+            pigment.rgb(9, 9, 9),
+            [pigment.layer(made, part, 2, 1)],
+            all,
+            1,
+        )?
+        for i in 0..W * H {
+            check.same(
+                mut row,
+                pigment.pixel(out, i % W, i / W),
+                pigment.pixel(want, i % W, i / W),
+                n,
+                i,
+            )
+        }
+        pigment.drop_image(mut r, made)?
+    }
+    pigment.end_bitmap(take out)
+    pigment.end_bitmap(take want)
+    pigment.end_renderer(take r)
+    check.close(row)
+}
+
 fn main() -> !int {
     let full = env_args().len > 0
     let one = scenes(full, false, false)?
@@ -552,6 +616,7 @@ fn main() -> !int {
     let three = numbers()?
     let four = skips()?
     let five = extremes()?
+    let seven = resized()?
     print("DONE compose")
-    if one + two + three + four + five + six + cut + shade == 0 then 0 else 1
+    if one + two + three + four + five + six + seven + cut + shade == 0 then 0 else 1
 }

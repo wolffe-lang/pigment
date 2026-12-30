@@ -130,12 +130,168 @@ fn mapped() -> int ! pigment.BitmapError {
     check.close(r)
 }
 
+// A word that says whose it is and where: never zero, and not opaque.
+fn mark(who: int, at: int) -> int {
+    who * 0x01000000 + at * 7 + 1
+}
+
+fn write(mut b: pigment.Bitmap, who: int) {
+    for i in 0..pigment.width(b) * pigment.height(b) {
+        pigment.poke(mut b, i % pigment.width(b), i / pigment.width(b), mark(who, i))
+    }
+}
+
+// 0 when the bitmap gets this size, 1 when that is no size.
+fn sized(mut b: pigment.Bitmap, w: int, h: int) -> int {
+    pigment.resize(mut b, w, h) else |e| match e {
+        bad_size => { return 1 },
+        bad_format => { return 2 },
+        no_memory => { return 3 },
+    }
+    0
+}
+
+// Larger and smaller, wider and lower, nothing and back: every pixel of the
+// new size can be written and read, and an opaque one is opaque before that.
+fn resized() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.resize")
+    for format in [pigment.BGRA, pigment.BGRX] {
+        var b = pigment.bitmap(4, 3, format)?
+        for size in [[8, 6], [2, 20], [5, 4], [0, 7], [31, 9], [9, 31], [1, 1], [40, 40]] {
+            let w = size[0]
+            let h = size[1]
+            check.same(mut r, sized(mut b, w, h), 0, w, h)
+            check.same(mut r, pigment.width(b), w, w, h)
+            check.same(mut r, pigment.height(b), h, w, h)
+            for i in 0..w * h {
+                let p = pigment.pixel(b, i % w, i / w)
+                if format == pigment.BGRX { check.same(mut r, p / 0x01000000, 255, w, i) }
+            }
+            write(mut b, 3)
+            for i in 0..w * h {
+                let set: int = if format == pigment.BGRX then 252 * 0x01000000 else 0
+                check.same(mut r, pigment.pixel(b, i % w, i / w), mark(3, i) + set, w, i)
+            }
+        }
+        pigment.end_bitmap(take b)
+    }
+    check.close(r)
+}
+
+// What fits into the memory asks for no other, and what does not fit asks for
+// more than it needs: an edge that is pulled is a little larger every time.
+fn resize_keeps() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.resize_keeps")
+    var b = pigment.bitmap(20, 10, pigment.BGRA)?
+    check.same(mut r, pigment.held(b), 200, 0, 0)
+    write(mut b, 1)
+    check.same(mut r, sized(mut b, 7, 10) + sized(mut b, 20, 10), 0, 0, 1)
+    check.same(mut r, pigment.held(b), 200, 0, 2)
+    // It is the same memory: what lay beyond the smaller size is there.
+    check.same(mut r, pigment.pixel(b, 19, 9), mark(1, 199), 0, 3)
+    var asked: int = 0
+    var before = pigment.held(b)
+    for w in 21..81 {
+        check.same(mut r, sized(mut b, w, 10), 0, 1, w)
+        check.same(mut r, (if pigment.held(b) >= w * 10 then 1 else 0), 1, 2, w)
+        if pigment.held(b) != before { asked += 1 }
+        before = pigment.held(b)
+        write(mut b, 1)
+    }
+    // From 200 to 800, a quarter more each time.
+    check.same(mut r, asked, 6, 3, 0)
+    check.same(mut r, (if pigment.held(b) <= 1000 then 1 else 0), 1, 3, 1)
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
+fn resize_refused() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.resize_refused")
+    var b = pigment.bitmap(6, 5, pigment.BGRA)?
+    write(mut b, 2)
+    for size in [[-1, 5], [6, -1], [32769, 1], [1, 32769], [9223372036854775807, 2]] {
+        check.same(mut r, sized(mut b, size[0], size[1]), 1, size[0], size[1])
+        check.same(mut r, pigment.width(b) * 100 + pigment.height(b), 605, 1, 0)
+        for i in 0..30 { check.same(mut r, pigment.pixel(b, i % 6, i / 6), mark(2, i), 2, i) }
+    }
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
+// Two that change by turns: neither ever shows a pixel of the other. What is
+// not its own is zero.
+fn resize_apart() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.resize_apart")
+    var seed: int = 5
+    var a = pigment.bitmap(3, 3, pigment.BGRA)?
+    var b = pigment.bitmap(3, 3, pigment.BGRA)?
+    for n in 0..60 {
+        check.same(
+            mut r,
+            sized(mut a, check.below(mut seed, 30), check.below(mut seed, 30)),
+            0,
+            n,
+            0,
+        )
+        for i in 0..pigment.width(a) * pigment.height(a) {
+            let whose = pigment.pixel(a, i % pigment.width(a), i / pigment.width(a)) / 0x01000000
+            check.same(mut r, (if whose == 0 || whose == 1 then 1 else 0), 1, n, i)
+        }
+        write(mut a, 1)
+        check.same(
+            mut r,
+            sized(mut b, check.below(mut seed, 30), check.below(mut seed, 30)),
+            0,
+            n,
+            1,
+        )
+        for i in 0..pigment.width(b) * pigment.height(b) {
+            let whose = pigment.pixel(b, i % pigment.width(b), i / pigment.width(b)) / 0x01000000
+            check.same(mut r, (if whose == 0 || whose == 2 then 1 else 0), 1, n, i)
+        }
+        write(mut b, 2)
+        if n % 7 == 0 { pigment.trim(mut a)? }
+        for i in 0..pigment.width(a) * pigment.height(a) {
+            check.same(
+                mut r,
+                pigment.pixel(a, i % pigment.width(a), i / pigment.width(a)),
+                mark(1, i),
+                n,
+                i,
+            )
+        }
+    }
+    pigment.end_bitmap(take a)
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
+fn trimmed() -> int ! pigment.BitmapError {
+    var r = check.row("bitmap.trim")
+    var b = pigment.bitmap(20, 10, pigment.BGRA)?
+    check.same(mut r, sized(mut b, 7, 5), 0, 0, 0)
+    write(mut b, 4)
+    for n in 0..2 {
+        pigment.trim(mut b)?
+        check.same(mut r, pigment.held(b), 35, 1, n)
+        for i in 0..35 { check.same(mut r, pigment.pixel(b, i % 7, i / 7), mark(4, i), 2, i) }
+    }
+    check.same(mut r, sized(mut b, 8, 5), 0, 3, 0)
+    check.same(mut r, pigment.held(b), 50, 3, 1)
+    check.same(mut r, sized(mut b, 0, 5), 0, 4, 0)
+    pigment.trim(mut b)?
+    check.same(mut r, pigment.held(b), 0, 4, 1)
+    pigment.end_bitmap(take b)
+    check.close(r)
+}
+
 fn main() -> !int {
     let one = sizes()
     let two = contents()?
     let three = cloned()?
     let four = covered()?
     let five = mapped()?
+    let six = resized()? + resize_keeps()? + resize_refused()? + resize_apart()? + trimmed()?
     print("DONE bitmap")
-    if one + two + three + four + five == 0 then 0 else 1
+    if one + two + three + four + five + six == 0 then 0 else 1
 }

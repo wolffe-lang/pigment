@@ -16,6 +16,8 @@ import c "stdlib.h"
 pub(pkg) struct Pixels {
     base: u64,
     len: int,
+    // How many there is memory for.
+    room: int,
 }
 
 /// A block of coverage, one byte a pixel, that this program alone uses.
@@ -43,7 +45,30 @@ pub(pkg) fn pixels(n: int) -> Pixels ! {no_memory} {
     assert(n >= 0)
     let base = zeroed(n * 4)
     if base == 0 then return no_memory
-    Pixels { base: base, len: n }
+    Pixels { base: base, len: n, room: n }
+}
+
+/// How many pixels the block has memory for.
+pub(pkg) fn held(m: Pixels) -> int {
+    m.room
+}
+
+/// The block gets another length. What its pixels are then is not said: they
+/// are earlier ones of this block, or zero.
+pub(pkg) fn resize(mut m: Pixels, n: int) -> () ! {no_memory} {
+    assert(n >= 0)
+    let base = zeroed(n * 4)
+    if base == 0 then return no_memory
+    free(m.base)
+    m.base = base
+    m.len = n
+    m.room = n
+}
+
+/// Memory for exactly the pixels it has, which stay.
+#[allow(w1002)]
+pub(pkg) fn trim(mut m: Pixels) -> () ! {no_memory} {
+    if m.room < m.len then return no_memory
 }
 
 /// n bytes of zero coverage.

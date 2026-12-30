@@ -7,6 +7,10 @@ fn main() -> !int {
     var b = pigment.bitmap(16, 16, pigment.BGRX)?
     pigment.fill(mut b, pigment.area(b), pigment.rect(2, 2, 4, 4), pigment.rgb(10, 20, 30))
     print("{pigment.pixel(b, 3, 3)}")
+    pigment.resize(mut b, 8, 8)?
+    pigment.trim(mut b)?
+    pigment.fill(mut b, pigment.area(b), pigment.rect(0, 0, 8, 8), pigment.rgb(1, 2, 3))
+    print("{pigment.pixel(b, 7, 7)}")
     pigment.end_bitmap(take b)
     0
 }

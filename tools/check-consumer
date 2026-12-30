@@ -59,7 +59,7 @@ def main():
         trouble = f"the build ended with {got.returncode} and said:\n    " + "\n    ".join(heads)
     else:
         ran = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=60)
-        if (ran.returncode, ran.stdout) != (0, f"{0xFF0A141E}\n"):
+        if (ran.returncode, ran.stdout) != (0, f"{0xFF0A141E}\n{0xFF010203}\n"):
             trouble = f"the program ended with {ran.returncode} and printed {ran.stdout!r}"
     print(f"FAIL consumer: {trouble}" if trouble else "PASS consumer: built with no warning, and ran")
     print("RED" if trouble else "GREEN", "consumer")

@@ -2,6 +2,9 @@
 struct Pixels
 struct Coverage
 fn pixels
+fn held
+fn resize
+fn trim
 fn coverage
 fn end_pixels
 fn end_coverage

@@ -48,6 +48,29 @@ pub fn bitmap(w: int, h: int, format: int) -> Bitmap ! BitmapError {
     Bitmap { px: px, w: w, h: h, format: format }
 }
 
+/// Another size, in the same format and if it can be in the same memory. What
+/// the pixels are then is not said: write them all. They are never those of
+/// another bitmap, and an opaque one is still opaque. After an error nothing
+/// has changed.
+pub fn resize(mut b: Bitmap, w: int, h: int) -> () ! BitmapError {
+    if !fits(w, h) then return bad_size
+    rows.resize(mut b.px, w * h)?
+    b.w = w
+    b.h = h
+}
+
+/// Give back the memory that this size does not need. The pixels stay. For a
+/// bitmap that keeps its size for a while; `resize` never gives any back.
+pub fn trim(mut b: Bitmap) -> () ! {no_memory} {
+    rows.trim(mut b.px)?
+}
+
+// For tests: how many pixels it has memory for.
+#[allow(w0315)] // only the tests use it
+pub(pkg) fn held(b: Bitmap) -> int {
+    rows.held(b.px)
+}
+
 /// Give the bitmap's memory back.
 pub fn end_bitmap(take b: Bitmap) {
     rows.end_pixels(take b.px)
