@@ -13,9 +13,7 @@ fn top_byte(b: Bitmap) -> u32 {
 pub fn fill(mut dst: Bitmap, a: Area, r: Rect, c: Color) {
     let part = place(a, r)
     let word = c.word as u32 | top_byte(dst)
-    for y in part.y..part.y + part.h {
-        rows.fill(mut dst.px, y * dst.w + part.x, part.w, word)
-    }
+    rows.fill_box(mut dst.px, part.y * dst.w + part.x, dst.w, part.w, part.h, word)
 }
 
 /// Blend a colour over every pixel of `r`.

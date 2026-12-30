@@ -66,6 +66,24 @@ pub(pkg) fn fill(mut d: Pixels, at: int, n: int, word: u32) {
     }
 }
 
+/// The same in each of `h` rows, whose first pixels are `step` apart.
+#[allow(w1002)]
+pub(pkg) fn fill_box(mut d: Pixels, at: int, step: int, n: int, h: int, word: u32) {
+    assert(n >= 0 && h >= 0 && step >= n)
+    if n == 0 || h == 0 then return
+    let da = pixels_at(d, at, (h - 1) * step + n)
+    // # Safety: from the first pixel of the first row to the last of the last
+    // all is checked (1).
+    unsafe {
+        var row = da
+        for y in 0..h {
+            let dst = row as *u32
+            for i in 0..n { dst[i] = word }
+            if y + 1 < h { row += (step * 4) as u64 }
+        }
+    }
+}
+
 /// Store the same coverage n times.
 #[allow(w1002)]
 pub(pkg) fn fill8(mut d: Coverage, at: int, n: int, value: int) {
