@@ -59,12 +59,42 @@ jobs:
         run: python3 -I tools/check-vectors --show
       - name: speed
         run: python3 -I tools/check-speed
-      - name: plants
-        run: python3 -I tools/check-plants
       - name: idle
         run: python3 -I tools/check-idle
       - name: timing (for the record, no limit)
         run: python3 -I tools/bench --quick
+
+  # In how many parts the planted faults run is said in tools/check-plants alone.
+  parts:
+    name: parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: the parts together are all faults
+        run: python3 -I tools/check-parts
+      - name: parts
+        id: parts
+        run: echo "parts=$(python3 -I tools/check-plants --parts)" >> "$GITHUB_OUTPUT"
+
+  plants:
+    needs: parts
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+    name: plants (${{ matrix.os }}, part ${{ matrix.part }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: plants
+        run: python3 -I tools/check-plants --part ${{ matrix.part }}
 
   # The released compiler cannot build programs on Linux arm64 yet (wolf-lang#614). Its checked machine and the
   # interpreter run there, so the pixels are held to the same rows on that processor too.

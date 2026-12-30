@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""The parts in which ci runs the planted faults are together all of them, each once, and the workflow runs every part.
+
+    python3 -I tools/check-parts
+"""
+import importlib.machinery
+import importlib.util
+import json
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def divided(runner, names):
+    """What is wrong with the way the faults are dealt out, now and with another number of parts."""
+    for many in sorted({1, 2, 3, 7, runner.PARTS}):
+        each = [runner.share(names, n, many) for n in range(1, many + 1)]
+        ran = [x for some in each for x in some]
+        if sorted(ran) != sorted(names):
+            left = sorted(set(names) - set(ran)) or "none, but some run twice"
+            return f"of {len(names)} faults {len(ran)} run in {many} parts; left out: {left}"
+        if max(map(len, each)) - min(map(len, each)) > 1:
+            return f"{many} parts are not equally long"
+    return ""
+
+
+def asked(runner):
+    """What is wrong with the way the workflow learns of the parts, and runs them."""
+    told = subprocess.run([sys.executable, "-I", ROOT / "tools/check-plants", "--parts"], capture_output=True, text=True)
+    if json.loads(told.stdout or "null") != list(range(1, runner.PARTS + 1)):
+        return f"--parts says {told.stdout.strip() or told.stderr[-200:]}"
+    flow = (ROOT / ".github/workflows/ci.yml").read_text()
+    for words in ("tools/check-plants --parts", "part: ${{ fromJSON(needs.parts.outputs.parts) }}", "tools/check-plants --part ${{ matrix.part }}\n"):
+        if flow.count(words) != 1:
+            return f"the workflow says {words!r} {flow.count(words)} times"
+    return ""
+
+
+def main():
+    maker = importlib.machinery.SourceFileLoader("check_plants", str(ROOT / "tools/check-plants"))
+    runner = importlib.util.module_from_spec(importlib.util.spec_from_loader(maker.name, maker))
+    maker.exec_module(runner)
+    names = [x["name"] for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]]
+    wrong = {"parts.whole": divided(runner, names), "parts.workflow": asked(runner)}
+    if len(set(names)) != len(names):
+        wrong["parts.whole"] = "two faults have one name"
+    for name, what in wrong.items():
+        print(f"FAIL {name} (got {what})" if what else f"PASS {name}")
+    bad = sum(map(bool, wrong.values()))
+    print("RED" if bad else "GREEN", f"parts: {len(names)} faults in {runner.PARTS}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

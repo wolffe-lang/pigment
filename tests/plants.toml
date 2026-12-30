@@ -1462,3 +1462,19 @@ file = "mixes.lu"
 within = "pub fn stamp_mixed("
 edits = [["    assert(t.top == top_byte(dst) as int)\n", ""]]
 red = ["stamp_mixed.not_mixed", "stamp_mixed.other_format"]
+
+[[plant]]
+name = "leave a fault out of the parts"
+file = "tools/check-plants"
+within = "def share("
+edits = [["enumerate(plants)", "enumerate(plants[1:])"]]
+gate = "parts"
+red = ["parts.whole"]
+
+[[plant]]
+name = "run one fault in two parts"
+file = "tools/check-plants"
+within = "def share("
+edits = [["n % parts == part - 1", "n % parts == part - 1 or n == 0"]]
+gate = "parts"
+red = ["parts.whole"]
