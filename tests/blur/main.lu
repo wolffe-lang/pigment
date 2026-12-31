@@ -1,0 +1,245 @@
+//! The blur of a picture, judged pixel by pixel against the written sum.
+
+use check
+use pigment
+use reference
+
+// A picture of words, kept beside as the reference reads them.
+struct Picture {
+    b: pigment.Bitmap,
+    px: List[int],
+    w: int,
+    h: int,
+}
+
+fn picture(mut seed: int, w: int, h: int, format: int) -> Picture ! {
+    no_memory,
+    bad_size,
+    bad_format,
+} {
+    var b = pigment.bitmap(w, h, format)?
+    var px = List[int]()
+    for i in 0..w * h {
+        let p = check.word(mut seed)
+        pigment.poke(mut b, i % w, i / w, p)
+        (mut px).push(if format == pigment.BGRX then reference.opaque(p) else p)
+    }
+    Picture { b: b, px: px, w: w, h: h }
+}
+
+// Blur `from` of the picture into a new bitmap and hold every `step`th pixel to
+// the written sum.
+fn held(
+    mut row: check.Row,
+    p: Picture,
+    from: pigment.Rect,
+    soft: int,
+    format: int,
+    step: int,
+    case: int,
+) -> () ! {no_memory, bad_size, bad_format, outside} {
+    var out = pigment.bitmap(from.w, from.h, format)?
+    pigment.blur(mut out, p.b, from, soft)?
+    var i: int = 0
+    while i < from.w * from.h {
+        let x = i % from.w
+        let y = i / from.w
+        var want = reference.blurred(p.px, p.w, p.h, from.x + x, from.y + y, soft)
+        if format == pigment.BGRX {
+            want = reference.opaque(want)
+        }
+        check.same(mut row, pigment.pixel(out, x, y), want, case, i)
+        i += step
+    }
+    pigment.end_bitmap(take out)
+}
+
+// Pictures, parts and softness of every kind, both formats on both sides.
+fn exact(full: bool) -> int ! {no_memory, bad_size, bad_format, outside} {
+    var row = check.row("blur.exact")
+    var seed: int = 77
+    let rounds: int = if full then 120 else 6
+    for case in 0..rounds {
+        let w = 1 + check.below(mut seed, if full then 24 else 9)
+        let h = 1 + check.below(mut seed, if full then 20 else 7)
+        let p = picture(mut seed, w, h, case % 2)?
+        let x = check.below(mut seed, w)
+        let y = check.below(mut seed, h)
+        let from = pigment.rect(
+            x,
+            y,
+            1 + check.below(mut seed, w - x),
+            1 + check.below(mut seed, h - y),
+        )
+        let soft = check.below(mut seed, if full then 9 else 3)
+        held(mut row, p, from, soft, case / 2 % 2, 1, case)?
+        pigment.end_bitmap(take p.b)
+    }
+    check.close(row)
+}
+
+// Parts at the corners and sides, a reach far past a small picture, and a
+// hand-worked sum that rounding twice gets wrong.
+fn edges() -> int ! {no_memory, bad_size, bad_format, outside} {
+    var row = check.row("blur.edges")
+    var seed: int = 5
+    let p = picture(mut seed, 7, 5, pigment.BGRA)?
+    var n: int = 0
+    for from in [
+        pigment.rect(0, 0, 7, 5),
+        pigment.rect(0, 0, 1, 1),
+        pigment.rect(6, 4, 1, 1),
+        pigment.rect(0, 2, 7, 1),
+        pigment.rect(3, 0, 1, 5),
+    ] {
+        for soft in [0, 1, 2] {
+            held(mut row, p, from, soft, pigment.BGRA, 1, n)?
+            n += 1
+        }
+    }
+    pigment.end_bitmap(take p.b)
+    let one = picture(mut seed, 1, 1, pigment.BGRA)?
+    held(mut row, one, pigment.rect(0, 0, 1, 1), 5, pigment.BGRA, 1, 100)?
+    pigment.end_bitmap(take one.b)
+    let two = picture(mut seed, 3, 2, pigment.BGRX)?
+    held(mut row, two, pigment.rect(0, 0, 3, 2), 4, pigment.BGRX, 1, 101)?
+    pigment.end_bitmap(take two.b)
+
+    // Around the middle of this picture only the left column has colour. Two
+    // boxes of 3 weigh 1 2 3 2 1, and the edge repeats, so the nine pixels give
+    // 9 * 45 / 81 of red, 0.56, which is 1, and 3 of green and blue.
+    var w = pigment.bitmap(3, 3, pigment.BGRX)?
+    for y in 0..3 {
+        pigment.poke(mut w, 0, y, if y == 2 then 0x030909 else 0x010909)
+    }
+    var out = pigment.bitmap(1, 1, pigment.BGRX)?
+    pigment.blur(mut out, w, pigment.rect(1, 1, 1, 1), 1)?
+    check.same(mut row, pigment.pixel(out, 0, 0), 0xff010303, 102, 0)
+    pigment.end_bitmap(take out)
+    pigment.end_bitmap(take w)
+    check.close(row)
+}
+
+// The dock's plate on a wallpaper, at one and at two pixels a point. The small
+// form is the same shape with a twentieth of the pixels.
+fn plate(full: bool) -> int ! {no_memory, bad_size, bad_format, outside} {
+    var row = check.row("blur.plate")
+    var seed: int = 9
+    for scale in [1, 2] {
+        let w: int = if full then 700 * scale else 40 * scale
+        let h: int = if full then 110 * scale else 9 * scale
+        let p = picture(mut seed, w, h, pigment.BGRX)?
+        let from = if full {
+            pigment.rect(30 * scale, h - 72 * scale - 4 * scale, 640 * scale, 72 * scale)
+        } else {
+            pigment.rect(3 * scale, 2 * scale, 32 * scale, 4 * scale)
+        }
+        let soft: int = if full then [8, 17][scale - 1] else 2 * scale
+        held(mut row, p, from, soft, pigment.BGRX, if full then 101 else 7, scale)?
+        pigment.end_bitmap(take p.b)
+    }
+    check.close(row)
+}
+
+// Each column that is needed, on each row that is needed, is read once for each
+// of the three ends of the two boxes that has begun.
+fn reads(w: int, h: int, soft: int) -> int {
+    let tall = h + 4 * soft
+    let side = 2 * soft + 1
+    var one: int = 0
+    for k in 0..3 {
+        if tall > k * side {
+            one += tall - k * side
+        }
+    }
+    (w + 4 * soft) * one
+}
+
+// The work does not depend on the size of the picture.
+fn work(full: bool) -> int ! {no_memory, bad_size, bad_format, outside} {
+    var row = check.row("blur.work")
+    var seed: int = 11
+    let shapes = if full {
+        [[640, 72, 8, 1600, 400], [640, 72, 8, 3840, 2160], [1280, 144, 17, 3840, 2160]]
+    } else {
+        [[20, 6, 2, 30, 20], [20, 6, 2, 90, 60], [8, 2, 0, 9, 3]]
+    }
+    var case: int = 0
+    for s in shapes {
+        let src = pigment.bitmap(s[3], s[4], pigment.BGRX)?
+        var out = pigment.bitmap(s[0], s[1], pigment.BGRX)?
+        let got = pigment.blur(mut out, src, pigment.rect(1, 1, s[0], s[1]), s[2])?
+        check.same(mut row, got, reads(s[0], s[1], s[2]), case, 0)
+        case += 1
+        pigment.end_bitmap(take out)
+        pigment.end_bitmap(take src)
+    }
+    check.close(row)
+}
+
+// 0 blurred, 1 outside, 2 no memory
+fn answer(mut out: pigment.Bitmap, src: pigment.Bitmap, from: pigment.Rect) -> int {
+    let _ = pigment.blur(mut out, src, from, 1) else |e| match e {
+        outside => { return 1 },
+        no_memory => { return 2 },
+    }
+    0
+}
+
+// Whether the blur of `from` into a bitmap of w by h is refused and leaves it.
+fn refused(
+    mut row: check.Row,
+    src: pigment.Bitmap,
+    w: int,
+    h: int,
+    from: pigment.Rect,
+    case: int,
+) -> () ! {no_memory, bad_size, bad_format} {
+    var out = pigment.bitmap(w, h, pigment.BGRA)?
+    pigment.fill(mut out, pigment.area(out), pigment.rect(0, 0, w, h), pigment.rgb(1, 2, 3))
+    check.same(mut row, answer(mut out, src, from), 1, case, 0)
+    for i in 0..w * h {
+        check.same(mut row, pigment.pixel(out, i % w, i / w), 0xff010203, case, i + 1)
+    }
+    pigment.end_bitmap(take out)
+}
+
+fn refusals() -> int ! {no_memory, bad_size, bad_format, outside} {
+    var row = check.row("blur.refused")
+    let src = pigment.bitmap(5, 4, pigment.BGRX)?
+    let high: int = 9223372036854775807
+    let low = -high - 1
+    var n: int = 0
+    for from in [
+        pigment.rect(-1, 0, 2, 2),
+        pigment.rect(0, -1, 2, 2),
+        pigment.rect(4, 0, 2, 2),
+        pigment.rect(0, 3, 2, 2),
+        pigment.rect(low, 0, 2, 2),
+        pigment.rect(high, 0, 2, 2),
+        pigment.rect(0, high, 2, 2),
+    ] {
+        refused(mut row, src, 2, 2, from, n)?
+        n += 1
+    }
+    refused(mut row, src, 3, 2, pigment.rect(0, 0, 2, 2), n)?
+    refused(mut row, src, 2, 3, pigment.rect(0, 0, 2, 2), n + 1)?
+    // An empty part of a bitmap of its size is no work.
+    var none = pigment.bitmap(0, 3, pigment.BGRX)?
+    let got = pigment.blur(mut none, src, pigment.rect(5, 0, 0, 3), 9)?
+    check.same(mut row, got, 0, n + 2, 0)
+    pigment.end_bitmap(take none)
+    pigment.end_bitmap(take src)
+    check.close(row)
+}
+
+fn main() -> !int {
+    let full = env_args().len > 0
+    let one = exact(full)?
+    let two = edges()?
+    let three = plate(full)?
+    let four = work(full)?
+    let five = refusals()?
+    print("DONE blur")
+    if one + two + three + four + five == 0 then 0 else 1
+}

@@ -413,3 +413,34 @@ pub fn stroke_steps(steps: List[int], thick: int) -> List[int] {
     }
     out
 }
+
+/// The pixel at x, y of the blur of the picture `src` of sw by sh pixels: two
+/// boxes of 2 * soft + 1 in each direction make a weight that falls evenly from
+/// the middle. The whole sum, then one rounding. Outside the picture lies its
+/// nearest pixel.
+pub fn blurred(src: List[int], sw: int, sh: int, x: int, y: int, soft: int) -> int {
+    let side = 2 * soft + 1
+    let whole = side * side * side * side
+    var sums = [0, 0, 0, 0]
+    for dy in -2 * soft..=2 * soft {
+        let row = inside(y + dy, sh)
+        for dx in -2 * soft..=2 * soft {
+            let p = src[row * sw + inside(x + dx, sw)]
+            let k = (side - size(dx)) * (side - size(dy))
+            for c in 0..4 {
+                sums[c] += channel(p, c) * k
+            }
+        }
+    }
+    pixel(once(sums[3], whole), once(sums[2], whole), once(sums[1], whole), once(sums[0], whole))
+}
+
+// sum / whole to the nearest integer.
+fn once(sum: int, whole: int) -> int {
+    (2 * sum + whole) / (2 * whole)
+}
+
+// The nearest of 0 to n - 1.
+fn inside(v: int, n: int) -> int {
+    if v < 0 then 0 else if v >= n then n - 1 else v
+}

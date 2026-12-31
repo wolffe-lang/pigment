@@ -1,0 +1,13 @@
+//! The blur of a picture. docs/PIXELS.md has the exact rule.
+
+/// Blur the part `from` of `src` into `dst`, which has the size of that part,
+/// with a softness of 0 to 4095: two boxes of 2 * soft + 1 pixels in each
+/// direction. Outside the picture lies its nearest pixel, and 2 * soft pixels
+/// around the part are read where the picture has them.
+/// Returns how many source pixels it read, which is the work done. `outside`:
+/// the part is not all inside `src`, or `dst` has another size. `dst` then
+/// does not change.
+pub fn blur(mut dst: Bitmap, src: Bitmap, from: Rect, soft: int) -> int ! {outside, no_memory} {
+    assert(soft >= 0 && soft <= 4095)
+    0
+}

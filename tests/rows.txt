@@ -94,6 +94,11 @@ compose.shadows
 shadow.exact
 shadow.places
 shadow.extremes
+blur.exact
+blur.edges
+blur.plate
+blur.work
+blur.refused
 steady.memory
 store.steady
 rows.glyph_whole

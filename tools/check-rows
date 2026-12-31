@@ -31,7 +31,7 @@ from said import errors  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 SHARED = ("check", "reference", "call")
-FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "edges", "shared", "pieces", "text", "compose", "store", "round", "shadow", "steady", "path", "icon")
+FAMILIES = ("arith", "primitives", "geometry", "color", "bitmap", "draw", "edges", "shared", "pieces", "text", "compose", "store", "round", "shadow", "blur", "steady", "path", "icon")
 # Reads a file through the C library, which neither the checked machine nor lupin can do.
 NATIVE_ONLY = ("shared", "pieces", "store", "misstore")
 # Reads how much memory calls keep. The interpreter counts plain numbers as well, so its count says nothing here.

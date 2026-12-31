@@ -95,6 +95,7 @@ fn outline_round
 fn shade
 fn reach
 fn shadow
+fn blur
 fn bold_cell
 struct Path
 fn path
