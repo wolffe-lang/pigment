@@ -1527,3 +1527,19 @@ file = "rows/blur.lu"
 within = "fn blur("
 edits = [["let p0 = src[row0 + x] | set_s", "let p0 = src[row0 + x] | set_s\n                reads += 1"]]
 red = ["blur.work"]
+
+[[plant]]
+name = "read and write the whole picture for every shape"
+file = "icons.lu"
+within = "fn box_of("
+gate = "speed"
+edits = [["meet(rect(x, y, w, h), rect(0, 0, size, size))", "rect(0, 0, size + 0 * (x + y + w + h), size)"]]
+red = ["speed.icon_shapes:"]
+
+[[plant]]
+name = "walk a gradient's stops from the first"
+file = "icons.lu"
+within = "fn shade_at("
+gate = "speed"
+edits = [["let middle = (i + last_of + 1) / 2", "let middle = i + 1"]]
+red = ["speed.icon_stops:"]
