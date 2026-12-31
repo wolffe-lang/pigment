@@ -1478,3 +1478,52 @@ within = "def share("
 edits = [["n % parts == part - 1", "n % parts == part - 1 or n == 0"]]
 gate = "parts"
 red = ["parts.whole"]
+
+[[plant]]
+name = "round a blur down"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["two as u64 * 2 + whole", "two as u64 * 2"]]
+red = ["blur.exact", "blur.plate"]
+
+[[plant]]
+name = "take a row out of a blur too late"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["if t >= n {", "if t > n {"]]
+red = ["blur.exact", "blur.work"]
+
+[[plant]]
+name = "blur past the side of a picture into the next row"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["nearest(fx - 2 * r + i, sw)", "nearest(fx - 2 * r + i, sw + 1)"]]
+red = ["blur.edges"]
+
+[[plant]]
+name = "blur only what lies inside the part"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["nearest(fx - 2 * r + i, sw)", "fx + nearest(i - 2 * r, w)"]]
+red = ["blur.exact", "blur.plate"]
+
+[[plant]]
+name = "blur the unused byte of an opaque picture"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["src[row0 + x] | set_s", "src[row0 + x]"]]
+red = ["blur.exact"]
+
+[[plant]]
+name = "blur into a bitmap of another size"
+file = "blur.lu"
+within = "fn blur("
+edits = [["if from.w != dst.w || from.h != dst.h then return outside", ""]]
+red = ["blur.refused"]
+
+[[plant]]
+name = "count a blur's first read twice"
+file = "rows/blur.lu"
+within = "fn blur("
+edits = [["let p0 = src[row0 + x] | set_s", "let p0 = src[row0 + x] | set_s\n                reads += 1"]]
+red = ["blur.work"]
