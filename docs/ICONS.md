@@ -85,6 +85,10 @@ outline is 8, and 1 more for each sample line of the picture between its ends, 3
 its path, after its curves are cut and with those that close its contours, whether it is filled or not; a stroke also counts
 the lines of its discs and pieces.
 
+A shape is read and written only within the box of its outline, so it costs what it can cover and not what the picture
+holds. A gradient's stop is found by halves, so many stops cost little more than two. Reading a file is not counted: whoever
+reads one bounds its size.
+
 ## What a file does not say
 
 Without a rule a fill is `nonzero`. An opacity that is not written is 1.
