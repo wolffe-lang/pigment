@@ -1,7 +1,9 @@
 //! How long a screen of characters takes: whole cells, and the same cells cut
 //! to 7 of their 8 columns, which only the general loop can draw. The two are
 //! timed in turn, and the best of each is printed, in nanoseconds a cell. Then
-//! the same for soft letters on a paper: mixed pixel by pixel, and looked up.
+//! the same for soft letters on a paper: mixed pixel by pixel, and looked up. Then two icon files made to be slow, each
+//! beside one that asks for as much by the count: a gradient of many stops beside one of two, and shapes that cover
+//! nothing drawn large beside drawn small.
 
 use pigment
 
@@ -42,6 +44,52 @@ fn letters(mut b: pigment.Bitmap, m: pigment.Mask, mut t: pigment.Mixes, looks: 
             }
         }
     }
+}
+
+// An icon of one file: `head`, then `one` many times over, then `tail`.
+fn many(head: str, one: str, times: int, tail: str) -> !pigment.Icon {
+    var b = List[byte]()
+    for c in head.bytes() { (mut b).push(c) }
+    for _ in 0..times {
+        for c in one.bytes() { (mut b).push(c) }
+    }
+    for c in tail.bytes() { (mut b).push(c) }
+    pigment.read_icon(b)?
+}
+
+// The best time of five to draw an icon that is not kept, in nanoseconds.
+fn drawing(mut b: pigment.Bitmap, mut k: pigment.Icons, icon: int, size: int) -> !int {
+    let a = pigment.area(b)
+    let t = pigment.Tones { one: pigment.rgb(1, 2, 3), two: pigment.rgb(4, 5, 6) }
+    var best: int = 0
+    for turn in 0..5 {
+        let start = os_clock_ns()
+        pigment.draw_icon(mut b, a, 0, 0, size, mut k, icon, t, 255)?
+        let took = os_clock_ns() - start
+        if turn == 0 || took < best { best = took }
+    }
+    best
+}
+
+fn harm() -> !int {
+    let open = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+    let gradient = "<defs><linearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='64' y2='0'>"
+    let stop = "<stop offset='0' stop-color='#123'/>"
+    let square = "</linearGradient></defs><path fill='url(#a)' d='M0 0H64V64H0Z'/></svg>"
+    var k = pigment.icons(0, pigment.ICON_WORK)
+    let long = pigment.add_icon(mut k, take many(open + gradient, stop, 8000, square)?)
+    let short = pigment.add_icon(mut k, take many(open + gradient, stop, 2, square)?)
+    let dots = pigment.add_icon(mut k, take many(open, "<path fill='#123' d='M0 0Z'/>", 4000, "</svg>")?)
+    var b = pigment.bitmap(256, 256, pigment.BGRA)?
+    let stops = drawing(mut b, mut k, long, 64)?
+    let few = drawing(mut b, mut k, short, 64)?
+    print("stops {stops} few {few} pixel {pigment.pixel(b, 9, 9)}")
+    let large = drawing(mut b, mut k, dots, 256)?
+    let small = drawing(mut b, mut k, dots, 32)?
+    print("large {large} small {small} pixel {pigment.pixel(b, 9, 9)}")
+    pigment.end_bitmap(take b)
+    pigment.end_icons(take k)
+    0
 }
 
 fn main() -> !int {
@@ -93,5 +141,5 @@ fn main() -> !int {
     pigment.end_mask(take m)
     pigment.end_bitmap(take b)
     pigment.end_font(take f)
-    0
+    harm()?
 }

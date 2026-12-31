@@ -9,6 +9,10 @@ somebody else uses too, so two times are compared, taken in turn in one program:
 cells cut to 7 of their 8 columns, which the general loop draws. A whole one may take at most 9 tenths as long:
 with its loop it took 0.5 to 0.7, and without 1.1 to 1.2, on the machine this was written on.
 
+Two icon files made to be slow are each timed beside one that asks for as much by the work count. A gradient of 8,000
+stops may take at most 8 times as long as one of 2; shapes that cover nothing, drawn at 256 pixels, at most 4 times as long as at
+32.
+
 Likewise a soft letter on a known paper: looked up in what was mixed once, and mixed anew over a paper that was filled first. Looked
 up it may take at most three quarters as long. By loops alone it took 0.39 on x86-64.
 """
@@ -26,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "speed"
 LIMIT = 0.9
 LOOKED = 0.75
+STOPS = 8
+NOTHING = 4
 
 
 def main():
@@ -42,13 +48,16 @@ def main():
         raise SystemExit("FAIL speed: it does not build\n" + errors(got.stdout + got.stderr))
     good = True
     # A machine that is busy with something else may spoil one run, hardly three.
-    rows = {"cell": ("whole", "cut", LIMIT, None), "letter": ("looked", "mixed", LOOKED, None)}
+    rows = {"cell": ("whole", "cut", LIMIT, None), "letter": ("looked", "mixed", LOOKED, None),
+            "icon_stops": ("8000 stops", "2", STOPS, None), "icon_shapes": ("at 256", "at 32", NOTHING, None)}
     for _ in range(3):
         got = subprocess.run(["./main.bin"], cwd=WORK, capture_output=True, text=True, timeout=120)
-        m = re.match(r"whole (\d+) cut (\d+) pixel \d+\nmixed (\d+) looked (\d+) pixel \d+$", got.stdout.strip())
+        m = re.match(r"whole (\d+) cut (\d+) pixel \d+\nmixed (\d+) looked (\d+) pixel \d+\n"
+                     r"stops (\d+) few (\d+) pixel \d+\nlarge (\d+) small (\d+) pixel \d+$", got.stdout.strip())
         if got.returncode != 0 or m is None:
             raise SystemExit(f"FAIL speed: the program ended with {got.returncode}: {got.stdout}{got.stderr}")
-        for name, pair in (("cell", (int(m[1]), int(m[2]))), ("letter", (int(m[4]), int(m[3])))):
+        for name, pair in (("cell", (int(m[1]), int(m[2]))), ("letter", (int(m[4]), int(m[3]))),
+                           ("icon_stops", (int(m[5]), int(m[6]))), ("icon_shapes", (int(m[7]), int(m[8])))):
             quick, slow, limit, best = rows[name]
             if best is None or pair[0] / pair[1] < best[0] / best[1]:
                 rows[name] = quick, slow, limit, pair
