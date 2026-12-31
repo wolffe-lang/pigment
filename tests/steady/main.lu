@@ -107,9 +107,7 @@ fn act(mut t: Stage, kind: int) -> () ! {no_memory, bad_size, bad_format, unknow
             t.seen += pigment.word_of(d)
         },
         21 => {
-            var small = pigment.bitmap(8, 6, pigment.BGRX)?
-            t.seen += pigment.blur(mut small, t.b, pigment.rect(3, 4, 8, 6), 2) else |_| 0
-            pigment.end_bitmap(take small)
+            t.seen += pigment.blur(mut t.s, t.b, all, 2) else |_| 0
         },
         _ => {
             t.seen += pigment.pixel(t.b, 1, 1) + pigment.word_of(c)
