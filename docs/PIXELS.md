@@ -85,6 +85,15 @@ whole numbers with the sum b^3. With M the coverage of the shape, 0 outside it, 
 It is rounded once, at the end, and reaches 3s pixels past the shape. Its colour is scaled by the layer's alpha, then by
 S. A hole works as it does for layers.
 
+**Blur.** The blur of a picture, with a softness of s from 0 to 4095, has in each direction two boxes of n = 2s + 1,
+which weigh the pixel i places from the middle K(i) = n - |i|, for |i| <= 2s. K has the sum n^2. For a part of a
+picture that begins at (left, top), each channel of its pixel (x, y), alpha like the others, is
+
+    B(x, y) = floor((2 * T + n^4) / (2 * n^4)),   T = the sum over i, j of P(left + x + i, top + y + j) * K(i) * K(j)
+
+where P is the picture's channel, and a place outside the picture has the value of the nearest pixel inside it. It is
+rounded once, at the end. Pixels of the picture around the part count like the part's own.
+
 **Layers.** A layer's pixel is first read as opaque where that was asked for, then scaled by the layer's alpha, then by
 the coverage of the shape it is cut to, and then put over what is there. Where its hole covers a pixel fully (255) the
 layer is not drawn; where the hole covers it in part, it is drawn as if there were no hole.

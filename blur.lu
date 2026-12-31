@@ -1,5 +1,7 @@
 //! The blur of a picture. docs/PIXELS.md has the exact rule.
 
+use pigment.rows
+
 /// Blur the part `from` of `src` into `dst`, which has the size of that part,
 /// with a softness of 0 to 4095: two boxes of 2 * soft + 1 pixels in each
 /// direction. Outside the picture lies its nearest pixel, and 2 * soft pixels
@@ -9,5 +11,30 @@
 /// does not change.
 pub fn blur(mut dst: Bitmap, src: Bitmap, from: Rect, soft: int) -> int ! {outside, no_memory} {
     assert(soft >= 0 && soft <= 4095)
-    0
+    if from.x < 0 || from.y < 0 || from.w < 0 || from.h < 0 then return outside
+    if from.x > src.w || from.w > src.w - from.x then return outside
+    if from.y > src.h || from.h > src.h - from.y then return outside
+    if from.w != dst.w || from.h != dst.h then return outside
+    if is_empty(from) then return 0
+    var reads: int = 0
+    // What the call needs for itself goes again with it.
+    region work {
+        var sums = rows.pixels(16 * (from.w + 4 * soft))?
+        reads = rows.blur(
+            mut dst.px,
+            src.px,
+            src.w,
+            src.h,
+            from.x,
+            from.y,
+            from.w,
+            from.h,
+            soft,
+            mut sums,
+            top_byte(src),
+            top_byte(dst),
+        )
+        rows.end_pixels(take sums)
+    }
+    reads
 }

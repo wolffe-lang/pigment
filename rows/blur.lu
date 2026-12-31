@@ -1,0 +1,119 @@
+//! The blur of a picture: two boxes in each direction, rounded once.
+//!
+//! Two boxes of n numbers make the second difference of the input, added up
+//! twice. So a result costs three reads and two additions whatever n is. The
+//! sums on the way may leave a u64 and come back; only the result must fit, and
+//! it is below 256 * n^4.
+
+// The nearest of 0 to n - 1.
+fn nearest(v: int, n: int) -> int {
+    if v < 0 then 0 else if v >= n then n - 1 else v
+}
+
+/// Blur the part of w by h pixels at fx, fy of the picture `s`, of sw by sh,
+/// into the w by h pixels of `d`, with boxes of 2 * r + 1. The part lies inside
+/// the picture and r is at most 4095. `sums` has 16 * (w + 4 * r) pixels of
+/// memory and is written over. `set_s` is or-ed into each pixel read, `set_d`
+/// into each result. Returns how many pixels of `s` it read.
+#[allow(w1002)]
+pub(pkg) fn blur(
+    mut d: Pixels,
+    s: Pixels,
+    sw: int,
+    sh: int,
+    fx: int,
+    fy: int,
+    w: int,
+    h: int,
+    r: int,
+    mut sums: Pixels,
+    set_s: u32,
+    set_d: u32,
+) -> int {
+    assert(r >= 0 && r <= 4095 && w > 0 && h > 0)
+    assert(fx >= 0 && fy >= 0 && sw <= 32768 && sh <= 32768 && w <= sw - fx && h <= sh - fy)
+    let n = 2 * r + 1
+    let wide = w + 4 * r
+    let tall = h + 4 * r
+    // Two running sums for each of four channels, for each column.
+    let da = pixels_at(d, 0, w * h)
+    let sa = pixels_at(s, 0, sw * sh)
+    let ka = pixels_at(sums, 0, 16 * wide)
+    apart(da, w * h * 4, sa, sw * sh * 4)
+    apart(da, w * h * 4, ka, 64 * wide)
+    apart(ka, 64 * wide, sa, sw * sh * 4)
+    let whole = (n * n * n * n) as u64
+    var reads: int = 0
+    // # Safety: all three blocks are checked whole (1) and share nothing (2).
+    // Every place read in `s` is a row and a column held inside it by
+    // `nearest`. A column i below `wide` has the sums at 8 * i .. 8 * i + 8, all
+    // below 8 * wide u64, which is 16 * wide pixels. An output pixel is below
+    // w * h. The block came from calloc, which aligns it for a u64.
+    unsafe {
+        let dst = da as *u32
+        let src = sa as *u32
+        let acc = ka as *u64
+        for i in 0..8 * wide {
+            acc[i] = 0
+        }
+        for t in 0..tall {
+            // The rows that come in, go out and have gone out.
+            let row0 = nearest(fy - 2 * r + t, sh) * sw
+            let row1 = if t >= n then nearest(fy - 2 * r + t - n, sh) * sw else 0
+            let row2 = if t >= 2 * n then nearest(fy - 2 * r + t - 2 * n, sh) * sw else 0
+            for i in 0..wide {
+                let x = nearest(fx - 2 * r + i, sw)
+                let p0 = src[row0 + x] | set_s
+                var p1 = 0 as u32
+                var p2 = 0 as u32
+                reads += 1
+                if t >= n {
+                    p1 = src[row1 + x] | set_s
+                    reads += 1
+                }
+                if t >= 2 * n {
+                    p2 = src[row2 + x] | set_s
+                    reads += 1
+                }
+                for c in 0..4 {
+                    let shift = (c * 8) as u32
+                    let step = (p0 >> shift & 255) as wrapping[u64] -
+                        (p1 >> shift & 255) as wrapping[u64] * 2 +
+                        (p2 >> shift & 255) as wrapping[u64]
+                    let at = 8 * i + 2 * c
+                    let one = acc[at] as wrapping[u64] + step
+                    acc[at] = one as u64
+                    acc[at + 1] = (acc[at + 1] as wrapping[u64] + one) as u64
+                }
+            }
+            if t < 4 * r {
+                continue
+            }
+            // Across, over the sums that are now complete down.
+            let line = (t - 4 * r) * w
+            var word = 0 as u32
+            for c in 0..4 {
+                var one = 0 as wrapping[u64]
+                var two = 0 as wrapping[u64]
+                for i in 0..wide {
+                    var step = acc[8 * i + 2 * c + 1] as wrapping[u64]
+                    if i >= n {
+                        step -= acc[8 * (i - n) + 2 * c + 1] as wrapping[u64] * 2
+                    }
+                    if i >= 2 * n {
+                        step += acc[8 * (i - 2 * n) + 2 * c + 1] as wrapping[u64]
+                    }
+                    one += step
+                    two += one
+                    if i >= 4 * r {
+                        let got = (two as u64 * 2 + whole) / (whole * 2)
+                        let at = line + i - 4 * r
+                        word = if c == 0 then 0 as u32 else dst[at]
+                        dst[at] = word | got as u32 << (c * 8) as u32 | set_d
+                    }
+                }
+            }
+        }
+    }
+    reads
+}

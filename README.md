@@ -5,7 +5,7 @@ The 2D graphics library of aurora, a desktop for [PAX](https://github.com/wolffe
 paths, gradients, shadows and images. It knows nothing about windows, protocols or screens.
 
 **Status: early.** Bitmaps, masks, colours, clipped areas and the drawing calls work: fill, blend, copy, fade, stamp
-through a mask, move, outline, shapes with round corners, their shadows, outlines of lines and curves, and text in the
+through a mask, move, outline, shapes with round corners, their shadows, the blur of a part of a picture, outlines of lines and curves, and text in the
 console's 8x16 font, plain or bold. A renderer composites layers of pictures inside a damaged region and draws only what
 can be seen. It draws icons from files, a small part of SVG, and keeps their finished pictures. It can fetch a picture
 from a file another program writes, and store one in a device's memory or in a file another program reads. Names may
