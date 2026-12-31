@@ -271,6 +271,55 @@ fn work_since(p: Path, points: int, rings: int, size: int) -> int {
     out
 }
 
+// The pixels that a path can cover, within a picture `size` high and wide.
+fn box_of(p: Path, size: int) -> Rect {
+    if p.xs.len == 0 then return rect(0, 0, 0, 0)
+    var left = p.xs[0]
+    var right = p.xs[0]
+    var top = p.ys[0]
+    var foot = p.ys[0]
+    for i in 1..p.xs.len {
+        left = smaller(left, p.xs[i])
+        right = larger(right, p.xs[i])
+        top = smaller(top, p.ys[i])
+        foot = larger(foot, p.ys[i])
+    }
+    let x = floored(left, 256)
+    let y = floored(top, 256)
+    let w = floored(right + 255, 256) - x
+    let h = floored(foot + 255, 256) - y
+    meet(rect(x, y, w, h), rect(0, 0, size, size))
+}
+
+// Move every point of a path by whole pixels.
+fn move_by(mut p: Path, x: int, y: int) {
+    for i in 0..p.xs.len {
+        p.xs[i] += x * 256
+        p.ys[i] += y * 256
+    }
+}
+
+// Paint a path's inside, reading and writing only the pixels it can cover: a shape costs what it covers and not what the
+// picture holds. `fill_path` counts from the corner of the part it is given, so the path is moved there and back.
+fn fill_within(
+    mut b: Bitmap,
+    mut m: Mask,
+    mut line: rows.Pixels,
+    k: Icon,
+    mut p: Path,
+    even_odd: bool,
+    c: Paint,
+    size: int,
+    t: Tones,
+) {
+    let box = box_of(p, size)
+    if is_empty(box) then return
+    move_by(mut p, -box.x, -box.y)
+    fill_path(mut m, box, p, even_odd)
+    move_by(mut p, box.x, box.y)
+    ink(mut b, m, mut line, k, c, box, size, t)
+}
+
 // Draw a shape's fill and its stroke. The answer is how much work is left, below
 // 0 if it was not enough; counting stops there, so that a file cannot make lists
 // longer than the work its caller allows.
@@ -285,7 +334,6 @@ fn one_shape(
     work: int,
 ) -> int {
     var left = work
-    let all = rect(0, 0, size, size)
     region shape {
         var p = path()
         var v = [0, 0, 0, 0, 0, 0]
@@ -311,16 +359,15 @@ fn one_shape(
         }
         left = if bound < 0 then -1 else left - work_since(p, 0, 0, size)
         if left >= 0 && k.shapes[n].fill.kind > 0 {
-            fill_path(mut m, all, p, k.shapes[n].even_odd)
-            ink(mut b, m, mut line, k, k.shapes[n].fill, size, t)
+            let even_odd = k.shapes[n].even_odd
+            fill_within(mut b, mut m, mut line, k, mut p, even_odd, k.shapes[n].fill, size, t)
         }
         let thick = placed(k, size, k.shapes[n].wide)
         if left >= 0 && k.shapes[n].stroke.kind > 0 && thick > 0 {
             var q = path()
             left = stroke_into(mut q, p, thick, size, left)
             if left >= 0 {
-                fill_path(mut m, all, q, false)
-                ink(mut b, m, mut line, k, k.shapes[n].stroke, size, t)
+                fill_within(mut b, mut m, mut line, k, mut q, false, k.shapes[n].stroke, size, t)
             }
         }
     }
@@ -338,15 +385,24 @@ fn channel_of(kind: int, value: int, t: Tones, i: int) -> int {
     word >> i * 8 & 255
 }
 
-// Put a paint on the picture through a mask as large as it.
-fn ink(mut b: Bitmap, m: Mask, mut line: rows.Pixels, k: Icon, c: Paint, size: int, t: Tones) {
+// Put a paint on the picture through a mask as large as it, within `box`.
+fn ink(
+    mut b: Bitmap,
+    m: Mask,
+    mut line: rows.Pixels,
+    k: Icon,
+    c: Paint,
+    box: Rect,
+    size: int,
+    t: Tones,
+) {
     let strength = share(c.opacity)
     if c.kind < 4 {
         let red = channel_of(c.kind, c.value, t, 2)
         let green = channel_of(c.kind, c.value, t, 1)
         let blue = channel_of(c.kind, c.value, t, 0)
         let whole = area(b)
-        stamp(mut b, whole, 0, 0, m, rect(0, 0, size, size), rgba(red, green, blue, strength))
+        stamp(mut b, whole, box.x, box.y, m, box, rgba(red, green, blue, strength))
         return
     }
     let g = copy k.gradients[c.value]
@@ -357,17 +413,18 @@ fn ink(mut b: Bitmap, m: Mask, mut line: rows.Pixels, k: Icon, c: Paint, size: i
         placed(k, size, g.c),
         placed(k, size, g.d),
     ]
-    for y in 0..size {
+    for y in box.y..box.y + box.h {
         var any = false
-        for x in 0..size {
+        for x in box.x..box.x + box.w {
             if rows.peek8(m.cov, y * size + x) > 0 {
                 any = true
                 let v = along(g.around, at, x * 256 + 128, y * 256 + 128)
-                rows.put(mut line, x, shade_at(k, g, v, strength, t) as u32)
+                rows.put(mut line, x - box.x, shade_at(k, g, v, strength, t) as u32)
             }
         }
         if any {
-            rows.over_through(mut b.px, y * size, line, 0, m.cov, y * size, size, 255, 0, 0)
+            let from = y * size + box.x
+            rows.over_through(mut b.px, from, line, 0, m.cov, from, box.w, 255, 0, 0)
         }
     }
 }
@@ -412,10 +469,17 @@ fn along(around: bool, at: List[int], x: int, y: int) -> int {
 
 // The gradient's colour at v, ready to blend.
 fn shade_at(k: Icon, g: Gradient, v: int, strength: int, t: Tones) -> int {
-    // The last stop at or before v, or the first of all.
+    // The last stop at or before v, or the first of all. Offsets never fall, so it is found by halves: a file may hold
+    // many thousands of stops, and this runs for every pixel.
     var i = g.first
-    while i + 1 < g.end && nearest(k.stops[i * 4 + 4] * 4096, ONE) <= v {
-        i += 1
+    var last_of = g.end - 1
+    while i < last_of {
+        let middle = (i + last_of + 1) / 2
+        if nearest(k.stops[middle * 4] * 4096, ONE) <= v {
+            i = middle
+        } else {
+            last_of = middle - 1
+        }
     }
     let from = nearest(k.stops[i * 4] * 4096, ONE)
     let last = i + 1 == g.end || v < from

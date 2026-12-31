@@ -79,7 +79,10 @@ fn harm() -> !int {
     var k = pigment.icons(0, pigment.ICON_WORK)
     let long = pigment.add_icon(mut k, take many(open + gradient, stop, 8000, square)?)
     let short = pigment.add_icon(mut k, take many(open + gradient, stop, 2, square)?)
-    let dots = pigment.add_icon(mut k, take many(open, "<path fill='#123' d='M0 0Z'/>", 4000, "</svg>")?)
+    let dots = pigment.add_icon(
+        mut k,
+        take many(open, "<path fill='#123' d='M0 0Z'/>", 4000, "</svg>")?,
+    )
     var b = pigment.bitmap(256, 256, pigment.BGRA)?
     let stops = drawing(mut b, mut k, long, 64)?
     let few = drawing(mut b, mut k, short, 64)?
