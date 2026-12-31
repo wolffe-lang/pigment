@@ -2,6 +2,9 @@
 
 use pigment.rows
 
+/// Why a part was not blurred.
+pub error BlurError = {outside, no_memory}
+
 /// Blur the part `from` of `src` into `dst`, which has the size of that part,
 /// with a softness of 0 to 4095: two boxes of 2 * soft + 1 pixels in each
 /// direction. Outside the picture lies its nearest pixel, and 2 * soft pixels
@@ -9,7 +12,7 @@ use pigment.rows
 /// Returns how many source pixels it read, which is the work done. `outside`:
 /// the part is not all inside `src`, or `dst` has another size. `dst` then
 /// does not change.
-pub fn blur(mut dst: Bitmap, src: Bitmap, from: Rect, soft: int) -> int ! {outside, no_memory} {
+pub fn blur(mut dst: Bitmap, src: Bitmap, from: Rect, soft: int) -> int ! BlurError {
     assert(soft >= 0 && soft <= 4095)
     if from.x < 0 || from.y < 0 || from.w < 0 || from.h < 0 then return outside
     if from.x > src.w || from.w > src.w - from.x then return outside
